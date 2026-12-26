@@ -142,7 +142,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val q = taskInput.text.toString().trim()
                 if (q.isNotEmpty()) {
                     val encoded = URLEncoder.encode(q, "UTF-8")
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded")))
+                    runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded"))) }
                 } else {
                     showMessage("પહેલાં શોધવાનો વિષય લખો.")
                 }
@@ -294,7 +294,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     for (i in 0 until approved.length()) {
                         val item = approved.optJSONObject(i) ?: continue
                         results.add(runApprovedPhoneAction(item))
-                        Thread.sleep(650)
+                        Thread.sleep(1000)
                     }
                     runOnUiThread {
                         transcript.append("\n\nPhone automation:\n" + results.joinToString("\n"))
@@ -313,20 +313,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             when (action) {
                 "open_app" -> {
                     val packages = mapOf(
-                        "chrome" to "com.android.chrome",
-                        "youtube" to "com.google.android.youtube",
-                        "gmail" to "com.google.android.gm",
-                        "whatsapp" to "com.whatsapp",
-                        "settings" to "com.android.settings",
-                        "maps" to "com.google.android.apps.maps",
-                        "phone" to "com.google.android.dialer",
-                        "camera" to "com.sec.android.app.camera"
+                        "chrome" to listOf("com.android.chrome"),
+                        "youtube" to listOf("com.google.android.youtube"),
+                        "gmail" to listOf("com.google.android.gm"),
+                        "whatsapp" to listOf("com.whatsapp"),
+                        "settings" to listOf("com.android.settings"),
+                        "maps" to listOf("com.google.android.apps.maps"),
+                        "phone" to listOf("com.samsung.android.dialer", "com.google.android.dialer"),
+                        "camera" to listOf("com.sec.android.app.camera", "com.android.camera2")
                     )
-                    val pkg = packages[target.lowercase()] ?: return "Blocked unknown app: $target"
-                    val launch = packageManager.getLaunchIntentForPackage(pkg)
+                    val candidates = packages[target.lowercase()] ?: return "Blocked unknown app: $target"
+                    val launch = candidates.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
                         ?: return "App not found: $target"
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    startActivity(launch)
+                    runOnUiThread { startActivity(launch) }
                     "Opened $target"
                 }
                 "tap_text" -> {
@@ -342,7 +342,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "open_url" -> {
                     val uri = Uri.parse(target)
                     if (uri.scheme != "https" && uri.scheme != "http") return "Blocked unsafe URL."
-                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     "Opened URL: $target"
                 }
                 "search_web" -> {
@@ -356,7 +356,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         putExtra(Intent.EXTRA_SUBJECT, subject)
                         putExtra(Intent.EXTRA_TEXT, value)
                     }
-                    startActivity(Intent.createChooser(emailIntent, "Prepare email"))
+                    runOnUiThread { startActivity(Intent.createChooser(emailIntent, "Prepare email")) }
                     "Opened email draft. It has not been sent."
                 }
                 "scroll_forward" -> {
