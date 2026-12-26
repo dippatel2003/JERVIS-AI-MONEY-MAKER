@@ -29,6 +29,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var voiceButton: Button
     private lateinit var planButton: Button
     private var pendingPhoneActions = JSONArray()
+    @Volatile private var stopAutomationRequested = false
     private lateinit var tts: TextToSpeech
     private var speechRecognizer: SpeechRecognizer? = null
     private val history = JSONArray()
@@ -126,6 +127,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         utilityActions.addView(Button(this).apply {
             text = "સર્વર ચેક"
             setOnClickListener { checkServer() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        utilityActions.addView(Button(this).apply {
+            text = "⏹ Stop phone automation"
+            setOnClickListener {
+                stopAutomationRequested = true
+                pendingPhoneActions = JSONArray()
+                showMessage("Phone automation રોકવાની વિનંતી મોકલી. હાલનું Android પગલું પૂરું થયા પછી આગળનાં પગલાં અટકશે.")
+            }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(utilityActions)
 
@@ -295,13 +304,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setMessage("આ actions હજી execute થયા નથી. તમે મંજૂરી આપશો તો જ ફોન પર ચાલશે:\n\n$summary")
             .setNegativeButton("Cancel") { _, _ -> pendingPhoneActions = JSONArray() }
             .setPositiveButton("Approve & Run") { _, _ ->
+                stopAutomationRequested = false
                 val approved = pendingPhoneActions
                 pendingPhoneActions = JSONArray()
                 thread {
                     val results = mutableListOf<String>()
                     for (i in 0 until approved.length()) {
+                        if (stopAutomationRequested) {
+                            results.add("Stopped by user before the next action.")
+                            break
+                        }
                         val item = approved.optJSONObject(i) ?: continue
                         results.add(runApprovedPhoneAction(item))
+                        if (stopAutomationRequested) break
                         Thread.sleep(1000)
                     }
                     val executionReport = results.joinToString("\n")
