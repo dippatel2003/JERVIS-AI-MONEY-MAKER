@@ -395,10 +395,19 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
       note: "Only built-in calculation/time/unit tools may have executed. Phone actions are proposals only and require Android user approval; no external action was executed by the server."
     });
   } catch (error) {
-    console.error("Agent run failed:", error && error.message ? error.message : error);
+    const diagnostic = String(error && error.message ? error.message : error || "Unknown error")
+      .replace(API_KEY || /$^/, "[redacted]")
+      .slice(0, 600);
+    console.error("Agent run failed:", {
+      name: error && error.name,
+      status: error && (error.status || error.statusCode),
+      message: diagnostic
+    });
     return res.status(502).json({
       success: false,
-      error: "Agent run failed. Check the Gemini API key, model availability, quota, and Render logs."
+      error: "Agent run failed. See diagnostic for the provider error.",
+      diagnostic,
+      providerStatus: error && (error.status || error.statusCode) || null
     });
   }
 });
