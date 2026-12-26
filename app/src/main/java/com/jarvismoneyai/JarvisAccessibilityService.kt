@@ -51,7 +51,28 @@ class JarvisAccessibilityService : AccessibilityService() {
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)\n\n    fun scrollForward(): Boolean = performGlobalAction(GLOBAL_ACTION_SCROLL_FORWARD)\n\n    fun scrollBackward(): Boolean = performGlobalAction(GLOBAL_ACTION_SCROLL_BACKWARD)
+    fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
+
+    fun scrollForward(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val node = findScrollable(root) ?: return false
+        return node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+    }
+
+    fun scrollBackward(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val node = findScrollable(root) ?: return false
+        return node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+    }
+
+    private fun findScrollable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (node.isScrollable && node.isVisibleToUser && node.isEnabled) return node
+        for (i in 0 until node.childCount) {
+            val found = node.getChild(i)?.let { findScrollable(it) }
+            if (found != null) return found
+        }
+        return null
+    }
 
     private fun findNode(
         node: AccessibilityNodeInfo,
