@@ -1,4 +1,5 @@
 name: JARVIS Live Agent Smoke Test
+# Automated production health and safe AI regression check
 
 on:
   workflow_dispatch:
