@@ -4,6 +4,8 @@ Multilingual AI assistant with a server-side Gemini backend and an Android clien
 
 ## Backend
 
+AI endpoints include a basic per-IP rate limit (30 requests per minute) to reduce accidental or abusive model usage.
+
 - `GET /` — service status and endpoint list
 - `GET /health` — health and AI-key configuration status
 - `POST /task` or `POST /chat` — standard AI conversation
