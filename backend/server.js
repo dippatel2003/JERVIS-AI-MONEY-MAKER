@@ -117,8 +117,126 @@ app.post("/chat", (req, res) => generate(req, res, "chat"));
 app.post("/agent/plan", (req, res) => generate(req, res, "plan"));
 
 
-// Multi-step agent: plans a task, completes reasoning/content work, and reports
-// external actions that still require integrations or user confirmation.
+// Safe, deterministic tools available to the agent. No shell, filesystem, trading,
+// messaging, payment, or account-changing tools are exposed.
+function calculateExpression(input) {
+  const tokens = String(input).match(/\d+(?:\.\d+)?|[()+\-*/%^]/g) || [];
+  if (tokens.join("") !== String(input).replace(/\s+/g, "")) {
+    throw new Error("Only basic arithmetic is supported.");
+  }
+  let position = 0;
+  function expression() {
+    let value = term();
+    while (tokens[position] === "+" || tokens[position] === "-") {
+      const op = tokens[position++];
+      const right = term();
+      value = op === "+" ? value + right : value - right;
+    }
+    return value;
+  }
+  function term() {
+    let value = power();
+    while (["*", "/", "%"].includes(tokens[position])) {
+      const op = tokens[position++];
+      const right = power();
+      if ((op === "/" || op === "%") && right === 0) throw new Error("Cannot divide by zero.");
+      value = op === "*" ? value * right : op === "/" ? value / right : value % right;
+    }
+    return value;
+  }
+  function power() {
+    let value = unary();
+    if (tokens[position] === "^") {
+      position++;
+      value = Math.pow(value, power());
+    }
+    return value;
+  }
+  function unary() {
+    if (tokens[position] === "+") { position++; return unary(); }
+    if (tokens[position] === "-") { position++; return -unary(); }
+    if (tokens[position] === "(") {
+      position++;
+      const value = expression();
+      if (tokens[position++] !== ")") throw new Error("Missing closing parenthesis.");
+      return value;
+    }
+    const token = tokens[position++];
+    if (!token || !/^\d+(?:\.\d+)?$/.test(token)) throw new Error("Invalid arithmetic expression.");
+    return Number(token);
+  }
+  if (!tokens.length) throw new Error("Enter an arithmetic expression.");
+  const result = expression();
+  if (position !== tokens.length || !Number.isFinite(result)) throw new Error("Invalid or out-of-range expression.");
+  return Number(result.toPrecision(12));
+}
+
+function runAgentTool(name, args) {
+  if (name === "calculate") {
+    return { result: calculateExpression(args.expression), expression: args.expression };
+  }
+  if (name === "get_current_time") {
+    const now = new Date();
+    return { iso: now.toISOString(), utc: now.toUTCString(), unix_ms: now.getTime() };
+  }
+  if (name === "convert_units") {
+    const value = Number(args.value);
+    if (!Number.isFinite(value)) throw new Error("Value must be a finite number.");
+    const units = {
+      mm: ["length", 0.001], cm: ["length", 0.01], m: ["length", 1], km: ["length", 1000],
+      inch: ["length", 0.0254], ft: ["length", 0.3048], mile: ["length", 1609.344],
+      mg: ["mass", 0.000001], g: ["mass", 0.001], kg: ["mass", 1], tonne: ["mass", 1000],
+      lb: ["mass", 0.45359237], oz: ["mass", 0.028349523125],
+      ml: ["volume", 0.001], l: ["volume", 1], litre: ["volume", 1],
+      tsp: ["volume", 0.00492892159375], tbsp: ["volume", 0.01478676478125],
+      cup: ["volume", 0.2365882365]
+    };
+    const from = String(args.from).toLowerCase();
+    const to = String(args.to).toLowerCase();
+    if (from === "c" && to === "f") return { result: value * 9 / 5 + 32, unit: "F" };
+    if (from === "f" && to === "c") return { result: (value - 32) * 5 / 9, unit: "C" };
+    if (!units[from] || !units[to] || units[from][0] !== units[to][0]) {
+      throw new Error("Unsupported or incompatible units. Supported: length, mass, volume, C/F.");
+    }
+    return { result: Number((value * units[from][1] / units[to][1]).toPrecision(12)), unit: to };
+  }
+  throw new Error("Tool is not available.");
+}
+
+const AGENT_TOOLS = [{
+  functionDeclarations: [
+    {
+      name: "calculate",
+      description: "Evaluate a basic arithmetic expression. Supports +, -, *, /, %, ^ and parentheses. Use this for exact calculations.",
+      parameters: {
+        type: "OBJECT",
+        properties: { expression: { type: "STRING", description: "Arithmetic expression, for example (1250*18)/100" } },
+        required: ["expression"]
+      }
+    },
+    {
+      name: "get_current_time",
+      description: "Get the current server time in ISO format and UTC.",
+      parameters: { type: "OBJECT", properties: {}, required: [] }
+    },
+    {
+      name: "convert_units",
+      description: "Convert compatible length, mass, volume, or Celsius/Fahrenheit units.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          value: { type: "NUMBER" },
+          from: { type: "STRING" },
+          to: { type: "STRING" }
+        },
+        required: ["value", "from", "to"]
+      }
+    }
+  ]
+}];
+
+// Multi-step agent: creates a plan, invokes safe tools when useful, and returns
+// a final result with an execution log. External actions remain confirmation-gated.
 app.post("/agent/run", async (req, res) => {
   const task = validateTask(req, res);
   if (!task) return;
@@ -127,24 +245,44 @@ app.post("/agent/run", async (req, res) => {
     const model = genAI.getGenerativeModel({
       model: MODEL_NAME,
       systemInstruction: SYSTEM_INSTRUCTION +
-        "\nYou are the execution engine for a multi-step digital assistant. Break work into concrete steps, complete all reasoning and content work possible, and clearly distinguish completed work from suggested external actions. Never claim external actions were performed. Ask for confirmation before sending, submitting, purchasing, deleting, paying, or trading.",
-      generationConfig: { temperature: 0.3, maxOutputTokens: 4096 }
+        "\nYou are JARVIS, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no browser, email, phone-control, file-system, broker, payment, or messaging tool. Never pretend otherwise. For external side effects, prepare the content and request explicit confirmation.",
+      tools: AGENT_TOOLS,
+      generationConfig: { temperature: 0.2, maxOutputTokens: 4096 }
     });
-    const history = cleanHistory(req.body.history);
-    const planner = model.startChat({ history });
-    const planResult = await planner.sendMessage(
-      "Create a concise numbered execution plan for this task. Identify which steps you can complete inside this AI session and which require external access or user confirmation. Task: " + task
+    const chat = model.startChat({ history: cleanHistory(req.body.history) });
+    const planResult = await chat.sendMessage(
+      "Make a concise execution plan for this task. Do not answer the task yet.\\nTASK:\\n" + task
     );
     const plan = planResult.response.text();
     if (!plan || !plan.trim()) {
       return res.status(502).json({ success: false, error: "Agent could not create a plan. Please retry." });
     }
-    const worker = model.startChat({ history });
-    const workResult = await worker.sendMessage(
-      "Execute the task as far as possible now, following this plan. Provide the actual completed deliverable, not just advice. Be transparent about anything that needs an external integration or user confirmation.\nTASK:\n" +
-      task + "\nPLAN:\n" + plan
+
+    let result = await chat.sendMessage(
+      "Now carry out the task using the plan. Invoke the available tools whenever useful, then provide the finished answer.\\nTASK:\\n" +
+      task + "\\nPLAN:\\n" + plan
     );
-    const response = workResult.response.text();
+    const toolLog = [];
+    for (let round = 0; round < 5; round++) {
+      const calls = result.response.functionCalls ? (result.response.functionCalls() || []) : [];
+      if (!calls.length) break;
+      const functionResponses = [];
+      for (const call of calls) {
+        if (toolLog.length >= 5) break;
+        try {
+          const output = runAgentTool(call.name, call.args || {});
+          toolLog.push({ tool: call.name, status: "success", output });
+          functionResponses.push({ functionResponse: { name: call.name, response: output } });
+        } catch (toolError) {
+          const output = { error: toolError.message || "Tool failed." };
+          toolLog.push({ tool: call.name, status: "error", output });
+          functionResponses.push({ functionResponse: { name: call.name, response: output } });
+        }
+      }
+      if (!functionResponses.length) break;
+      result = await chat.sendMessage(functionResponses);
+    }
+    const response = result.response.text();
     if (!response || !response.trim()) {
       return res.status(502).json({ success: false, error: "Agent returned an empty result. Please retry." });
     }
@@ -153,10 +291,12 @@ app.post("/agent/run", async (req, res) => {
       agent: "JARVIS MULTI-STEP AGENT",
       plan,
       response,
+      toolsUsed: toolLog,
       model: MODEL_NAME,
       mode: "agent",
-      executed: false,
-      note: "Reasoning and content tasks were processed. External actions were not executed."
+      executed: toolLog.length > 0,
+      externalActionsExecuted: false,
+      note: "Only the listed built-in calculation/time/unit tools were executed. External actions were not performed."
     });
   } catch (error) {
     console.error("Agent run failed:", error && error.message ? error.message : error);
