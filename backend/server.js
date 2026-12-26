@@ -181,16 +181,16 @@ function runAgentTool(name, args) {
   }
   if (name === "request_phone_action") {
     const action = String(args.action || "");
-    const allowed = ["open_app", "tap_text", "type_text", "press_back"];
+    const allowed = ["open_app", "tap_text", "type_text", "press_back", "scroll_forward", "scroll_backward", "open_url", "search_web", "compose_email"];
     if (!allowed.includes(action)) throw new Error("Unsupported phone action.");
     const target = String(args.target || "").trim().slice(0, 120);
-    const value = String(args.text || "").slice(0, 1000);
+    const value = String(args.text || "").slice(0, 1000);\n    const subject = String(args.subject || "").slice(0, 160);
     if (action === "open_app" && !["chrome", "youtube", "gmail", "whatsapp", "settings", "maps", "phone", "camera"].includes(target.toLowerCase())) {
       throw new Error("App is not in the supported app allowlist.");
     }
-    if (action === "tap_text" && !target) throw new Error("A visible button or label is required.");
+    if (action === "tap_text" && !target) throw new Error("A visible button or label is required.");\n    if (action === "open_url" && !/^https?:\\/\\//i.test(target)) throw new Error("Only http/https URLs are allowed.");\n    if (action === "search_web" && !target) throw new Error("A search query is required.");\n    if (action === "compose_email" && (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(target) || !value)) throw new Error("A valid recipient and email body are required.");
     if (action === "type_text" && !value) throw new Error("Text to enter is required.");
-    return { pendingConfirmation: true, action, target, text: value,
+    return { pendingConfirmation: true, action, target, text: value, subject,
       message: "This action is only a proposal. The Android app must show it to the user and receive confirmation before execution." };
   }
   if (name === "convert_units") {
@@ -230,13 +230,13 @@ const AGENT_TOOLS = [{
     },
     {
       name: "request_phone_action",
-      description: "Propose a phone action for the Android app to show in a confirmation dialog. The action is NOT executed by the server. Use only for clear user-requested actions. Supported: open_app with allowlisted app name; tap_text with exact visible label; type_text with text for the currently focused field; press_back.",
+      description: "Propose a phone action for the Android app to show in a confirmation dialog. The action is NOT executed by the server. Use only for clear user-requested actions. Supported: open_app with allowlisted app name; tap_text with visible label; type_text into focused field; press_back; scroll_forward; scroll_backward; open_url with http/https URL; search_web with query; compose_email with recipient in target, body in text, optional subject.",
       parameters: {
         type: "OBJECT",
         properties: {
           action: { type: "STRING" },
           target: { type: "STRING", description: "For open_app, one of chrome, youtube, gmail, whatsapp, settings, maps, phone, camera. For tap_text, visible label." },
-          text: { type: "STRING", description: "Text to enter for type_text." }
+          text: { type: "STRING", description: "Text to enter, or email body for compose_email." },\n          subject: { type: "STRING", description: "Optional email subject for compose_email." }
         },
         required: ["action"]
       }
@@ -300,7 +300,7 @@ app.post("/agent/run", async (req, res) => {
         try {
           const output = runAgentTool(call.name, call.args || {});
           if (call.name === "request_phone_action" && output.pendingConfirmation) {
-            pendingActions.push({ action: output.action, target: output.target, text: output.text });
+            pendingActions.push({ action: output.action, target: output.target, text: output.text, subject: output.subject });
           }
           toolLog.push({ tool: call.name, status: "success", output });
           functionResponses.push({ functionResponse: { name: call.name, response: output } });
