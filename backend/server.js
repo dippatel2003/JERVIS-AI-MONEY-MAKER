@@ -1,1 +1,47 @@
 
+const express = require("express");
+const { GoogleGenerativeAI } = require("@google/generative-ai");
+
+const app = express();
+app.use(express.json());
+
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+
+app.get("/", (req, res) => {
+  res.send("JARVIS MONEY AI Backend Online");
+});
+
+app.post("/task", async (req, res) => {
+  try {
+    const { task } = req.body;
+
+    if (!task) {
+      return res.status(400).json({ error: "Task is required" });
+    }
+
+    const model = genAI.getGenerativeModel({
+      model: "gemini-2.5-flash"
+    });
+
+    const result = await model.generateContent(
+      "You are JARVIS MONEY AI. Help complete this task safely and practically: " + task
+    );
+
+    res.json({
+      success: true,
+      response: result.response.text()
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () => {
+  console.log("JARVIS AI running on port " + PORT);
+});
