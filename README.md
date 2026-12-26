@@ -40,6 +40,8 @@ Supported proposals:
 - Open an HTTP/HTTPS URL or run a Google web search
 - Tap visible text, enter text into the currently focused field, scroll, and press Back
 - Prepare an email draft in the user's email app; it is not sent automatically
+- Prepare WhatsApp and SMS drafts; messages are not sent automatically
+- Read visible non-editable screen text after approval and send it to the AI backend for analysis
 
 The service can inspect visible UI text and interact with the current window while enabled. Enable it only if you understand and accept Android's accessibility permission warning. Do not use it to automate sensitive account changes, purchases, payments, or trades.
 
