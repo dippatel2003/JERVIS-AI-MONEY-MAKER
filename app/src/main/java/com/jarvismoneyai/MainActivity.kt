@@ -302,7 +302,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun clearConversation() {
-        history.clear()
+        while (history.length() > 0) history.remove(history.length() - 1)
         prefs.edit().remove("history").apply()
         transcript.text = "નવી ચેટ શરૂ થઈ. તમારું કામ લખો અથવા બોલો."
     }
