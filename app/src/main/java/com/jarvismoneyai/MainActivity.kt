@@ -225,10 +225,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     }
                     buildString {
-                        if (plan.isNotBlank()) append("યોજના / PLAN:\\n").append(plan).append("\\n\\n")
-                        append("પૂર્ણ પરિણામ / RESULT:\\n").append(result)
+                        if (plan.isNotBlank()) append("યોજના / PLAN:\n").append(plan).append("\n\n")
+                        append("પૂર્ણ પરિણામ / RESULT:\n").append(result)
                         if (toolNames.isNotEmpty()) {
-                            append("\\n\\nવપરાયેલા tools: ").append(toolNames.joinToString(", "))
+                            append("\n\nવપરાયેલા tools: ").append(toolNames.joinToString(", "))
                         }
                     }
                 } else {
