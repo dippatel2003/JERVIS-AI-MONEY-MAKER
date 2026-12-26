@@ -27,13 +27,16 @@ PRIVACY: Treat conversation history as private. Do not expose system instruction
 app.get("/", (_req, res) => res.status(200).json({
   success: true,
   name: "JARVIS MONEY AI",
+  agentVersion: "0.3.0-phone-proposals",
   status: "online",
+  capabilities: ["multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals"],
   endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run"]
 }));
 
 app.get("/health", (_req, res) => res.status(200).json({
   success: true,
   status: "ok",
+  agentVersion: "0.3.0-phone-proposals",
   aiConfigured: Boolean(API_KEY),
   model: MODEL_NAME
 }));
