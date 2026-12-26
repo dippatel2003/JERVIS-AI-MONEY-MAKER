@@ -338,7 +338,17 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
       if (!calls.length) break;
       const functionResponses = [];
       for (const call of calls) {
-        if (toolLog.length >= 5) break;
+        // Always return a function response for every requested call. Once the
+        // execution budget is exhausted, reject remaining calls without running them.
+        if (toolLog.length >= 5) {
+          functionResponses.push({
+            functionResponse: {
+              name: call.name,
+              response: { error: "Safe tool-call limit reached; this action was not executed." }
+            }
+          });
+          continue;
+        }
         try {
           const output = runAgentTool(call.name, call.args || {});
           if (call.name === "request_phone_action" && output.pendingConfirmation) {
@@ -355,9 +365,20 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
       if (!functionResponses.length) break;
       result = await chat.sendMessage(functionResponses);
     }
-    const response = result.response.text();
-    if (!response || !response.trim()) {
-      return res.status(502).json({ success: false, error: "Agent returned an empty result. Please retry." });
+    let response = "";
+    try {
+      response = result.response.text() || "";
+    } catch (textError) {
+      // A model may stop on a function-call candidate at the round limit.
+      // Return an honest partial result instead of crashing the whole request.
+      response = "";
+    }
+    if (!response.trim()) {
+      if (toolLog.length >= 5) {
+        response = "I completed the safe actions within the tool limit. Further steps were not executed; please review the results and continue with a new instruction if needed.";
+      } else {
+        return res.status(502).json({ success: false, error: "Agent returned an empty result. Please retry." });
+      }
     }
     return res.status(200).json({
       success: true,
