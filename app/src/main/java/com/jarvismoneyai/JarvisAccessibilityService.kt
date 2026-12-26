@@ -51,6 +51,25 @@ class JarvisAccessibilityService : AccessibilityService() {
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
+    fun readVisibleScreenText(maxChars: Int = 12000): String {
+        val root = rootInActiveWindow ?: return ""
+        val collected = linkedSetOf<String>()
+        collectText(root, collected, maxChars)
+        return collected.joinToString("\\n").take(maxChars)
+    }
+
+    private fun collectText(node: AccessibilityNodeInfo, output: MutableSet<String>, maxChars: Int) {
+        if (!node.isVisibleToUser || node.isPassword || node.isEditable || output.sumOf { it.length } >= maxChars) return
+        val text = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+            .map { it.trim() }
+            .filter { it.length > 1 && it != "null" }
+        text.forEach { if (output.sumOf { item -> item.length } < maxChars) output.add(it) }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            collectText(child, output, maxChars)
+        }
+    }
+
     fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
 
     fun scrollForward(): Boolean {
