@@ -184,7 +184,7 @@ function runAgentTool(name, args) {
   }
   if (name === "request_phone_action") {
     const action = String(args.action || "");
-    const allowed = ["open_app", "tap_text", "type_text", "press_back", "scroll_forward", "scroll_backward", "open_url", "search_web", "compose_email"];
+    const allowed = ["open_app", "tap_text", "type_text", "press_back", "scroll_forward", "scroll_backward", "open_url", "search_web", "compose_email", "prepare_whatsapp", "prepare_sms"];
     if (!allowed.includes(action)) throw new Error("Unsupported phone action.");
     const target = String(args.target || "").trim().slice(0, 1200);
     const value = String(args.text || "").slice(0, 1000);
@@ -196,6 +196,8 @@ function runAgentTool(name, args) {
     if (action === "open_url" && !/^https?:\/\//i.test(target)) throw new Error("Only http/https URLs are allowed.");
     if (action === "search_web" && !target) throw new Error("A search query is required.");
     if (action === "compose_email" && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target) || !value)) throw new Error("A valid recipient and email body are required.");
+    if (action === "prepare_whatsapp" && (!value || (target && !/^\\+?[0-9]{7,15}$/.test(target)))) throw new Error("A message and optional valid phone number are required for WhatsApp.");
+    if (action === "prepare_sms" && (!/^\\+?[0-9]{7,15}$/.test(target) || !value)) throw new Error("A valid phone number and SMS text are required.");
     if (action === "type_text" && !value) throw new Error("Text to enter is required.");
     return {
       pendingConfirmation: true, action, target, text: value, subject,
@@ -239,7 +241,7 @@ const AGENT_TOOLS = [{
     },
     {
       name: "request_phone_action",
-      description: "Propose a phone action for the Android app to show in a confirmation dialog. The server does NOT execute it. Supported: open_app with allowlisted app name; tap_text with visible label; type_text into focused field; press_back; scroll_forward; scroll_backward; open_url with http/https URL; search_web with query; compose_email with recipient in target, body in text, optional subject.",
+      description: "Propose a phone action for the Android app to show in a confirmation dialog. The server does NOT execute it. Supported: open_app with allowlisted app name; tap_text with visible label; type_text into focused field; press_back; scroll_forward; scroll_backward; open_url with http/https URL; search_web with query; compose_email with recipient in target, body in text, optional subject; prepare_whatsapp with optional phone number in target and message in text; prepare_sms with phone number in target and message in text.",
       parameters: {
         type: "OBJECT",
         properties: {
