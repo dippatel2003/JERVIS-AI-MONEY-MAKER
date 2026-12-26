@@ -45,7 +45,7 @@ Supported proposals:
 - Prepare WhatsApp and SMS drafts; messages are not sent automatically
 - Read visible non-editable screen text after approval and send it to the AI backend for analysis
 
-The service can inspect visible UI text and interact with the current window while enabled. After an approved batch, the app sends the actual execution results back to the planner so it can propose the next small batch; each new batch requires another explicit approval. This is supervised multi-step automation, not unattended autonomy. Enable Accessibility only if you understand and accept Android's permission warning. Do not use it to automate sensitive account changes, purchases, payments, or trades.
+The service can inspect visible UI text and interact with the current window while enabled. After an approved batch, the app sends the actual execution results back to the planner so it can propose the next small batch; each new batch requires another explicit approval. The app also includes a stop control that prevents the next action in an approved batch from starting. This is supervised multi-step automation, not unattended autonomy. Enable Accessibility only if you understand and accept Android's permission warning. Do not use it to automate sensitive account changes, purchases, payments, or trades.
 
 ## Safety and current limits
 
