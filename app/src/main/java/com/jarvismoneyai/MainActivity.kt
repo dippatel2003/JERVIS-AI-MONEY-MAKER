@@ -281,8 +281,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val array = JSONArray(saved)
             for (i in 0 until array.length()) history.put(array.getJSONObject(i))
             if (history.length() > 0) {
-                val last = history.getJSONObject(history.length() - 1).optString("text")
-                transcript.text = "છેલ્લો જવાબ:\n$last"
+                val display = StringBuilder()
+                for (i in 0 until history.length()) {
+                    val item = history.getJSONObject(i)
+                    val label = if (item.optString("role") == "user") "તમે" else "JARVIS"
+                    display.append(label).append(":\n")
+                        .append(item.optString("text")).append("\n\n")
+                }
+                transcript.text = display.toString()
             }
         } catch (_: Exception) { }
     }
