@@ -53,8 +53,8 @@ class MainActivity : ComponentActivity() {
         setContentView(layout)
 
         button.setOnClickListener
-        Toast.makeText(this, "BUTTON WORKING", Toast.LENGTH_LONG).show()
-        {
+        { Toast.makeText(this, "BUTTON WORKING", Toast.LENGTH_LONG).show()
+        
             val task = taskInput.text.toString().trim()
 
             if (task.isEmpty()) {
