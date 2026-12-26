@@ -14,117 +14,105 @@ class MainActivity : ComponentActivity() {
     private val backendUrl =
         "https://jervis-ai-money-maker-1.onrender.com/task"
 
+    private lateinit var status: TextView
+    private lateinit var taskInput: EditText
+    private lateinit var result: TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val layout = LinearLayout(this)
         layout.orientation = LinearLayout.VERTICAL
-        layout.setPadding(30, 50, 30, 30)
+        layout.setPadding(30, 40, 30, 30)
 
-        val title = TextView(this).apply {
-            text = "JARVIS MONEY AI"
-            textSize = 28f
-        }
+        val title = TextView(this)
+        title.text = "JARVIS MONEY AI"
+        title.textSize = 28f
 
-        val status = TextView(this).apply {
-            text = "Backend: Ready"
-            textSize = 16f
-        }
+        status = TextView(this)
+        status.text = "AI is ready"
+        status.textSize = 18f
 
-        val taskInput = EditText(this).apply {
-            hint = "Enter your task..."
-        }
+        taskInput = EditText(this)
+        taskInput.hint = "Enter your task..."
 
-        val button = Button(this).apply {
-            text = "START AI AGENT"
-        }
+        val startButton = Button(this)
+        startButton.text = "START AI AGENT"
 
-        val result = TextView(this).apply {
-            text = "AI is ready"
-            textSize = 17f
-        }
+        result = TextView(this)
+        result.textSize = 16f
 
         layout.addView(title)
         layout.addView(status)
         layout.addView(taskInput)
-        layout.addView(button)
+        layout.addView(startButton)
         layout.addView(result)
 
         setContentView(layout)
 
-        button.setOnClickListener
-        { Toast.makeText(this, "BUTTON WORKING", Toast.LENGTH_LONG).show()
-        
+        startButton.setOnClickListener {
             val task = taskInput.text.toString().trim()
 
             if (task.isEmpty()) {
-                result.text = "Please enter a task"
-                return@setOnClickListener
+                Toast.makeText(
+                    this,
+                    "Enter a task first",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                sendTask(task)
             }
+        }
+    }
 
-            button.isEnabled = false
-            status.text = "Connecting to Gemini..."
-            result.text = "Please wait..."
+    private fun sendTask(task: String) {
+        status.text = "Please wait..."
 
-            thread {
-                var connection: HttpURLConnection? = null
+        thread {
+            try {
+                val url = URL(backendUrl)
+                val connection =
+                    url.openConnection() as HttpURLConnection
 
-                try {
-                    connection =
-                        URL(backendUrl).openConnection() as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 30000
+                connection.readTimeout = 30000
+                connection.doOutput = true
+                connection.setRequestProperty(
+                    "Content-Type",
+                    "application/json"
+                )
 
-                    connection.requestMethod = "POST"
-                    connection.connectTimeout = 30000
-                    connection.readTimeout = 90000
-                    connection.doOutput = true
-                    connection.setRequestProperty(
-                        "Content-Type", "application/json"
-                    )
+                val json = JSONObject()
+                json.put("task", task)
 
-                    val body = JSONObject()
-                    body.put("task", task)
+                connection.outputStream.use {
+                    it.write(json.toString().toByteArray())
+                }
 
-                    connection.outputStream.use {
-                        it.write(body.toString().toByteArray(Charsets.UTF_8))
-                    }
+                val responseCode = connection.responseCode
 
-                    val code = connection.responseCode
-
-                    val stream = if (code in 200..299) {
+                val stream =
+                    if (responseCode in 200..299)
                         connection.inputStream
-                    } else {
+                    else
                         connection.errorStream
-                    }
 
-                    val response = stream?.bufferedReader()?.use {
-                        it.readText()
-                    } ?: "Empty server response"
+                val response = stream.bufferedReader().use {
+                    it.readText()
+                }
 
-                    val json = JSONObject(response)
+                runOnUiThread {
+                    status.text = "Response received"
+                    result.text = response
+                }
 
-                    val answer = if (code in 200..299 &&
-                        json.optBoolean("success")) {
-                        json.optString("response", "No AI response")
-                    } else {
-                        "Server Error ($code): " +
-                            json.optString("error", response)
-                    }
+                connection.disconnect()
 
-                    runOnUiThread {
-                        status.text = "Server response: $code"
-                        result.text = answer
-                        button.isEnabled = true
-                    }
-
-                } catch (e: Exception) {
-                    runOnUiThread {
-                        status.text = "Connection Failed"
-                        result.text =
-                            "${e.javaClass.simpleName}: ${e.message}"
-                        button.isEnabled = true
-                    }
-                } finally {
-                    connection?.disconnect()
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = "Connection error"
+                    result.text = e.message ?: "Unknown error"
                 }
             }
         }
