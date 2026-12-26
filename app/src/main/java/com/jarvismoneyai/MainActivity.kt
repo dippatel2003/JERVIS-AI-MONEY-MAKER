@@ -284,6 +284,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "open_url" -> "${index + 1}. Open URL: $target"
                 "search_web" -> "${index + 1}. Search web: $target"
                 "compose_email" -> "${index + 1}. Prepare email to: $target"
+                "prepare_whatsapp" -> "${index + 1}. Prepare WhatsApp message"
+                "prepare_sms" -> "${index + 1}. Prepare SMS to: $target"
                 else -> "${index + 1}. Unsupported action"
             }
         }.joinToString("\n")
@@ -363,6 +365,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     runOnUiThread { startActivity(Intent.createChooser(emailIntent, "Prepare email")) }
                     "Opened email draft. It has not been sent."
+                }
+                "prepare_whatsapp" -> {
+                    if (value.isBlank()) return "Blocked empty WhatsApp message."
+                    val encoded = URLEncoder.encode(value, "UTF-8")
+                    val intent = if (target.isNotBlank()) {
+                        val digits = target.replace("+", "")
+                        Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$encoded"))
+                            .setPackage("com.whatsapp")
+                    } else {
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            setPackage("com.whatsapp")
+                            putExtra(Intent.EXTRA_TEXT, value)
+                        }
+                    }
+                    runOnUiThread { startActivity(intent) }
+                    "Opened WhatsApp message draft. It has not been sent."
+                }
+                "prepare_sms" -> {
+                    if (!target.matches(Regex("^\\+?[0-9]{7,15}$")) || value.isBlank()) return "Blocked invalid SMS details."
+                    val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$target")).apply {
+                        putExtra("sms_body", value)
+                    }
+                    runOnUiThread { startActivity(Intent.createChooser(smsIntent, "Prepare SMS")) }
+                    "Opened SMS draft. It has not been sent."
                 }
                 "scroll_forward" -> {
                     val service = JarvisAccessibilityService.instance
