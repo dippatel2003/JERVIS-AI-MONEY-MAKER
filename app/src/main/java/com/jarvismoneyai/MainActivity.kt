@@ -286,6 +286,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "compose_email" -> "${index + 1}. Prepare email to: $target"
                 "prepare_whatsapp" -> "${index + 1}. Prepare WhatsApp message"
                 "prepare_sms" -> "${index + 1}. Prepare SMS to: $target"
+                "read_screen" -> "${index + 1}. Read visible screen and send text to JARVIS for analysis"
                 else -> "${index + 1}. Unsupported action"
             }
         }.joinToString("\n")
@@ -303,8 +304,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         results.add(runApprovedPhoneAction(item))
                         Thread.sleep(1000)
                     }
+                    val screenText = results.firstOrNull { it.startsWith("SCREEN_TEXT:") }
+                    val pageSummary = if (screenText != null) {
+                        callBackend(
+                            "Summarize and analyze this user-approved visible screen text. Extract the key facts and next useful steps. Do not claim to have done any action.\n\n" + screenText.removePrefix("SCREEN_TEXT:"),
+                            "/agent/run"
+                        )
+                    } else ""
                     runOnUiThread {
                         transcript.append("\n\nPhone automation:\n" + results.joinToString("\n"))
+                        if (pageSummary.isNotBlank()) {
+                            transcript.append("\n\nJARVIS page analysis:\n" + pageSummary)
+                            speak(pageSummary)
+                            showPendingPhoneActions()
+                        }
                     }
                 }
             }
@@ -390,6 +403,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     runOnUiThread { startActivity(Intent.createChooser(smsIntent, "Prepare SMS")) }
                     "Opened SMS draft. It has not been sent."
+                }
+                "read_screen" -> {
+                    val service = JarvisAccessibilityService.instance
+                        ?: return "Accessibility service is not enabled."
+                    val visible = service.readVisibleScreenText()
+                    if (visible.isBlank()) "SCREEN_TEXT: No readable visible text found."
+                    else "SCREEN_TEXT:\n$visible"
                 }
                 "scroll_forward" -> {
                     val service = JarvisAccessibilityService.instance
