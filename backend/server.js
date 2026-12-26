@@ -40,8 +40,8 @@ app.post("/task", async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 10000;
 
-app.listen(PORT, () => {
+app.listen(PORT, "0.0.0.0", () => {
   console.log("JARVIS AI running on port " + PORT);
 });
