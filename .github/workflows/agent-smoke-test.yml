@@ -2,6 +2,8 @@ name: JARVIS Live Agent Smoke Test
 # Automated production health and safe AI regression check
 
 on:
+  push:
+    branches: ["main"]
   workflow_dispatch:
   schedule:
     - cron: "17 3 * * *"
