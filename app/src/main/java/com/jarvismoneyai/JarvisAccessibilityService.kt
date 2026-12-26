@@ -51,7 +51,7 @@ class JarvisAccessibilityService : AccessibilityService() {
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
+    fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)\n\n    fun scrollForward(): Boolean = performGlobalAction(GLOBAL_ACTION_SCROLL_FORWARD)\n\n    fun scrollBackward(): Boolean = performGlobalAction(GLOBAL_ACTION_SCROLL_BACKWARD)
 
     private fun findNode(
         node: AccessibilityNodeInfo,
