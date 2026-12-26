@@ -177,7 +177,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         planButton.isEnabled = false
         Toast.makeText(this, "JARVIS વિચારી રહ્યું છે...", Toast.LENGTH_SHORT).show()
         thread {
-            val answer = callBackend(prompt, if (planOnly) "/agent/plan" else "/task")
+            val answer = callBackend(prompt, if (planOnly) "/agent/plan" else "/agent/run")
             runOnUiThread {
                 sendButton.isEnabled = true
                 voiceButton.isEnabled = true
@@ -211,7 +211,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (code !in 200..299 || !json.optBoolean("success")) {
                 "ભૂલ: " + json.optString("error", "HTTP $code")
             } else {
-                val answer = json.optString("response", "જવાબ મળ્યો નથી.")
+                val answer = if (endpoint == "/agent/run") {
+                    val plan = json.optString("plan", "")
+                    val result = json.optString("response", "જવાબ મળ્યો નથી.")
+                    val used = json.optJSONArray("toolsUsed")
+                    val toolNames = mutableListOf<String>()
+                    if (used != null) {
+                        for (i in 0 until used.length()) {
+                            val item = used.optJSONObject(i) ?: continue
+                            val name = item.optString("tool")
+                            val status = item.optString("status")
+                            if (name.isNotBlank()) toolNames.add("$name ($status)")
+                        }
+                    }
+                    buildString {
+                        if (plan.isNotBlank()) append("યોજના / PLAN:\\n").append(plan).append("\\n\\n")
+                        append("પૂર્ણ પરિણામ / RESULT:\\n").append(result)
+                        if (toolNames.isNotEmpty()) {
+                            append("\\n\\nવપરાયેલા tools: ").append(toolNames.joinToString(", "))
+                        }
+                    }
+                } else {
+                    json.optString("response", "જવાબ મળ્યો નથી.")
+                }
                 synchronized(history) {
                     history.put(JSONObject().put("role", "user").put("text", prompt))
                     history.put(JSONObject().put("role", "model").put("text", answer))
