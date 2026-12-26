@@ -108,7 +108,8 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     private fun findEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isEditable && node.isVisibleToUser && node.isEnabled) return node
+        // Never let agent text entry target password or other password-protected fields.
+        if (node.isEditable && !node.isPassword && node.isVisibleToUser && node.isEnabled) return node
         for (i in 0 until node.childCount) {
             val found = node.getChild(i)?.let { findEditable(it) }
             if (found != null) return found
