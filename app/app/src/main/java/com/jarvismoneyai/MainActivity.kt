@@ -21,21 +21,31 @@ class MainActivity : ComponentActivity() {
         layout.orientation = LinearLayout.VERTICAL
         layout.setPadding(30, 50, 30, 30)
 
-        val title = TextView(this)
-        title.text = "JARVIS MONEY AI"
-        title.textSize = 28f
+        val title = TextView(this).apply {
+            text = "JARVIS MONEY AI"
+            textSize = 28f
+        }
 
-        val taskInput = EditText(this)
-        taskInput.hint = "Enter your task..."
+        val status = TextView(this).apply {
+            text = "Backend: Ready"
+            textSize = 16f
+        }
 
-        val button = Button(this)
-        button.text = "START AI AGENT"
+        val taskInput = EditText(this).apply {
+            hint = "Enter your task..."
+        }
 
-        val result = TextView(this)
-        result.text = "AI Ready"
-        result.textSize = 17f
+        val button = Button(this).apply {
+            text = "START AI AGENT"
+        }
+
+        val result = TextView(this).apply {
+            text = "AI is ready"
+            textSize = 17f
+        }
 
         layout.addView(title)
+        layout.addView(status)
         layout.addView(taskInput)
         layout.addView(button)
         layout.addView(result)
@@ -51,16 +61,19 @@ class MainActivity : ComponentActivity() {
             }
 
             button.isEnabled = false
-            result.text = "JARVIS is thinking..."
+            status.text = "Connecting to Gemini..."
+            result.text = "Please wait..."
 
             thread {
+                var connection: HttpURLConnection? = null
+
                 try {
-                    val connection =
+                    connection =
                         URL(backendUrl).openConnection() as HttpURLConnection
 
                     connection.requestMethod = "POST"
                     connection.connectTimeout = 30000
-                    connection.readTimeout = 60000
+                    connection.readTimeout = 90000
                     connection.doOutput = true
                     connection.setRequestProperty(
                         "Content-Type", "application/json"
@@ -73,35 +86,43 @@ class MainActivity : ComponentActivity() {
                         it.write(body.toString().toByteArray(Charsets.UTF_8))
                     }
 
-                    val stream = if (connection.responseCode in 200..299) {
+                    val code = connection.responseCode
+
+                    val stream = if (code in 200..299) {
                         connection.inputStream
                     } else {
                         connection.errorStream
                     }
 
-                    val response = stream.bufferedReader().use {
+                    val response = stream?.bufferedReader()?.use {
                         it.readText()
-                    }
+                    } ?: "Empty server response"
 
                     val json = JSONObject(response)
-                    val answer = if (json.optBoolean("success")) {
-                        json.optString("response")
+
+                    val answer = if (code in 200..299 &&
+                        json.optBoolean("success")) {
+                        json.optString("response", "No AI response")
                     } else {
-                        "Error: " + json.optString("error")
+                        "Server Error ($code): " +
+                            json.optString("error", response)
                     }
 
                     runOnUiThread {
+                        status.text = "Server response: $code"
                         result.text = answer
                         button.isEnabled = true
                     }
 
-                    connection.disconnect()
-
                 } catch (e: Exception) {
                     runOnUiThread {
-                        result.text = "Connection Error: ${e.message}"
+                        status.text = "Connection Failed"
+                        result.text =
+                            "${e.javaClass.simpleName}: ${e.message}"
                         button.isEnabled = true
                     }
+                } finally {
+                    connection?.disconnect()
                 }
             }
         }
