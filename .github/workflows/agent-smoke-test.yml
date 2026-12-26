@@ -31,11 +31,15 @@ jobs:
       - name: Run a harmless live AI calculation task
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --max-time 180 \
+          status=$(curl --silent --show-error --max-time 180 \
             -H "Content-Type: application/json" \
             -d '{"task":"Use the calculate tool to calculate 19 * 23. Give the exact answer and briefly confirm the calculation tool result."}' \
+            -w '%{http_code}' \
             https://jervis-ai-money-maker-1.onrender.com/agent/run \
-            -o agent-result.json
+            -o agent-result.json)
+          echo "Agent HTTP status: $status"
+          cat agent-result.json
+          test "$status" = "200"
           node -e '
             const r = require("./agent-result.json");
             if (r.success !== true || !String(r.response || "").includes("437")) {
