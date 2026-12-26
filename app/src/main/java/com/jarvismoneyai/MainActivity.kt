@@ -2,6 +2,7 @@ package com.jarvismoneyai
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -27,6 +28,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var sendButton: Button
     private lateinit var voiceButton: Button
     private lateinit var planButton: Button
+    private var pendingPhoneActions = JSONArray()
     private lateinit var tts: TextToSpeech
     private var speechRecognizer: SpeechRecognizer? = null
     private val history = JSONArray()
@@ -127,6 +129,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(utilityActions)
 
+        root.addView(Button(this).apply {
+            text = "📱 Phone Automation ચાલુ કરો"
+            setOnClickListener {
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        })
+
         val webButton = Button(this).apply {
             text = "વેબ પર શોધો"
             setOnClickListener {
@@ -183,6 +192,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 voiceButton.isEnabled = true
                 planButton.isEnabled = true
                 appendExchange(prompt, answer)
+                showPendingPhoneActions()
                 if (answer.isNotBlank()) speak(answer)
                 taskInput.text.clear()
             }
@@ -208,6 +218,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val raw = stream?.bufferedReader()?.use { it.readText() } ?: ""
             val json = JSONObject(raw)
+            if (code in 200..299 && json.optBoolean("success")) {
+                pendingPhoneActions = json.optJSONArray("pendingActions") ?: JSONArray()
+            } else {
+                pendingPhoneActions = JSONArray()
+            }
             if (code !in 200..299 || !json.optBoolean("success")) {
                 "ભૂલ: " + json.optString("error", "HTTP $code")
             } else {
@@ -246,6 +261,92 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "કનેક્શન સમસ્યા: ${e.message ?: "કૃપા કરીને ફરી પ્રયાસ કરો."}"
         } finally {
             conn?.disconnect()
+        }
+    }
+
+    private fun showPendingPhoneActions() {
+        if (pendingPhoneActions.length() == 0) return
+        val actions = (0 until pendingPhoneActions.length()).mapNotNull {
+            pendingPhoneActions.optJSONObject(it)
+        }
+        if (actions.isEmpty()) return
+        val summary = actions.mapIndexed { index, item ->
+            val action = item.optString("action")
+            val target = item.optString("target")
+            val value = item.optString("text")
+            when (action) {
+                "open_app" -> "${index + 1}. Open app: $target"
+                "tap_text" -> "${index + 1}. Tap visible text: $target"
+                "type_text" -> "${index + 1}. Type text: $value"
+                "press_back" -> "${index + 1}. Press Back"
+                else -> "${index + 1}. Unsupported action"
+            }
+        }.joinToString("\\n")
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS phone action approval")
+            .setMessage("આ actions હજી execute થયા નથી. તમે મંજૂરી આપશો તો જ ફોન પર ચાલશે:\\n\\n$summary")
+            .setNegativeButton("Cancel") { _, _ -> pendingPhoneActions = JSONArray() }
+            .setPositiveButton("Approve & Run") { _, _ ->
+                val approved = pendingPhoneActions
+                pendingPhoneActions = JSONArray()
+                thread {
+                    val results = mutableListOf<String>()
+                    for (i in 0 until approved.length()) {
+                        val item = approved.optJSONObject(i) ?: continue
+                        results.add(runApprovedPhoneAction(item))
+                        Thread.sleep(650)
+                    }
+                    runOnUiThread {
+                        transcript.append("\\n\\nPhone automation:\\n" + results.joinToString("\\n"))
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun runApprovedPhoneAction(item: JSONObject): String {
+        val action = item.optString("action")
+        val target = item.optString("target")
+        val value = item.optString("text")
+        return try {
+            when (action) {
+                "open_app" -> {
+                    val packages = mapOf(
+                        "chrome" to "com.android.chrome",
+                        "youtube" to "com.google.android.youtube",
+                        "gmail" to "com.google.android.gm",
+                        "whatsapp" to "com.whatsapp",
+                        "settings" to "com.android.settings",
+                        "maps" to "com.google.android.apps.maps",
+                        "phone" to "com.google.android.dialer",
+                        "camera" to "com.sec.android.app.camera"
+                    )
+                    val pkg = packages[target.lowercase()] ?: return "Blocked unknown app: $target"
+                    val launch = packageManager.getLaunchIntentForPackage(pkg)
+                        ?: return "App not found: $target"
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(launch)
+                    "Opened $target"
+                }
+                "tap_text" -> {
+                    val service = JarvisAccessibilityService.instance
+                        ?: return "Accessibility service is not enabled."
+                    if (service.tapExactText(target)) "Tapped: $target" else "Could not find visible text: $target"
+                }
+                "type_text" -> {
+                    val service = JarvisAccessibilityService.instance
+                        ?: return "Accessibility service is not enabled."
+                    if (service.setFocusedText(value)) "Entered text in focused field." else "No editable focused field found."
+                }
+                "press_back" -> {
+                    val service = JarvisAccessibilityService.instance
+                        ?: return "Accessibility service is not enabled."
+                    if (service.pressBack()) "Pressed Back" else "Back action failed"
+                }
+                else -> "Blocked unsupported action: $action"
+            }
+        } catch (e: Exception) {
+            "Action failed: ${e.message ?: "unknown error"}"
         }
     }
 
