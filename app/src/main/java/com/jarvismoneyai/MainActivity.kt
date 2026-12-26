@@ -278,12 +278,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "open_app" -> "${index + 1}. Open app: $target"
                 "tap_text" -> "${index + 1}. Tap visible text: $target"
                 "type_text" -> "${index + 1}. Type text: $value"
-                "press_back" -> "\${index + 1}. Press Back"
-                "scroll_forward" -> "\${index + 1}. Scroll down"
-                "scroll_backward" -> "\${index + 1}. Scroll up"
-                "open_url" -> "\${index + 1}. Open URL: $target"
-                "search_web" -> "\${index + 1}. Search web: $target"
-                "compose_email" -> "\${index + 1}. Prepare email to: $target"
+                "press_back" -> "${index + 1}. Press Back"
+                "scroll_forward" -> "${index + 1}. Scroll down"
+                "scroll_backward" -> "${index + 1}. Scroll up"
+                "open_url" -> "${index + 1}. Open URL: $target"
+                "search_web" -> "${index + 1}. Search web: $target"
+                "compose_email" -> "${index + 1}. Prepare email to: $target"
                 else -> "${index + 1}. Unsupported action"
             }
         }.joinToString("\n")
