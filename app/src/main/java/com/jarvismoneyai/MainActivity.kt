@@ -29,6 +29,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private var speechRecognizer: SpeechRecognizer? = null
     private val history = JSONArray()
+    private var selectedSpeechLocale: String = ""
     private val prefs by lazy { getSharedPreferences("jarvis", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,12 +53,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         root.addView(title)
         root.addView(TextView(this).apply {
-            text = "તમારો ગુજરાતી AI ડિજિટલ સહાયક"
+            text = "તમારો બહુભાષી AI ડિજિટલ સહાયક • Multilingual AI"
             textSize = 15f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
-            setPadding(0, 6, 0, 18)
+            setPadding(0, 6, 0, 10)
         })
+
+        val languageLocales = Locale.getAvailableLocales()
+            .filter { it.language.isNotBlank() }
+            .distinctBy { it.toLanguageTag() }
+            .sortedBy { it.getDisplayName(it) }
+        val languageTags = listOf("") + languageLocales.map { it.toLanguageTag() }
+        val languageNames = listOf("Auto / Device default") +
+            languageLocales.map { locale -> "${locale.getDisplayName(locale)} (${locale.toLanguageTag()})" }
+        val languagePicker = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, languageNames)
+            setSelection(0)
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    selectedSpeechLocale = languageTags.getOrElse(position) { "" }
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+        }
+        root.addView(languagePicker)
 
         taskInput = EditText(this).apply {
             hint = "કામ લખો અથવા માઇકથી બોલો..."
@@ -214,9 +234,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "gu-IN")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "gu-IN")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "તમારું ટાસ્ક બોલો")
+                if (selectedSpeechLocale.isNotBlank()) {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, selectedSpeechLocale)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, selectedSpeechLocale)
+                }
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your task / તમારું ટાસ્ક બોલો")
             }
             startListening(intent)
         }
@@ -247,18 +269,53 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runOnUiThread { transcript.text = message }
     }
 
+    private fun detectReplyLocale(message: String): Locale {
+        if (selectedSpeechLocale.isNotBlank()) return Locale.forLanguageTag(selectedSpeechLocale)
+        val scripts = message.map { Character.UnicodeScript.of(it.code) }
+            .filter { it != Character.UnicodeScript.COMMON && it != Character.UnicodeScript.INHERITED }
+        val script = scripts.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        val tag = when (script) {
+            Character.UnicodeScript.GUJARATI -> "gu-IN"
+            Character.UnicodeScript.DEVANAGARI -> "hi-IN"
+            Character.UnicodeScript.BENGALI -> "bn-IN"
+            Character.UnicodeScript.TAMIL -> "ta-IN"
+            Character.UnicodeScript.TELUGU -> "te-IN"
+            Character.UnicodeScript.KANNADA -> "kn-IN"
+            Character.UnicodeScript.MALAYALAM -> "ml-IN"
+            Character.UnicodeScript.GURMUKHI -> "pa-IN"
+            Character.UnicodeScript.ARABIC -> "ar"
+            Character.UnicodeScript.HEBREW -> "he"
+            Character.UnicodeScript.THAI -> "th"
+            Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA -> "ja-JP"
+            Character.UnicodeScript.HANGUL -> "ko-KR"
+            Character.UnicodeScript.HAN -> "zh-CN"
+            Character.UnicodeScript.CYRILLIC -> "ru-RU"
+            Character.UnicodeScript.GREEK -> "el-GR"
+            else -> "en-US"
+        }
+        return Locale.forLanguageTag(tag)
+    }
+
     private fun speak(message: String) {
         if (::tts.isInitialized) {
             val short = if (message.length > 2500) message.take(2500) else message
+            val targetLocale = detectReplyLocale(short)
+            if (tts.isLanguageAvailable(targetLocale) >= TextToSpeech.LANG_AVAILABLE) {
+                tts.language = targetLocale
+            }
             tts.speak(short, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
         }
     }
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            val result = tts.setLanguage(Locale("gu", "IN"))
-            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts.language = Locale("en", "IN")
+            val preferred = if (selectedSpeechLocale.isNotBlank()) {
+                Locale.forLanguageTag(selectedSpeechLocale)
+            } else Locale.getDefault()
+            if (tts.isLanguageAvailable(preferred) >= TextToSpeech.LANG_AVAILABLE) {
+                tts.language = preferred
+            } else {
+                tts.language = Locale.US
             }
         }
     }
