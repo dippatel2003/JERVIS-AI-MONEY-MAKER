@@ -26,6 +26,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var taskInput: EditText
     private lateinit var sendButton: Button
     private lateinit var voiceButton: Button
+    private lateinit var planButton: Button
     private lateinit var tts: TextToSpeech
     private var speechRecognizer: SpeechRecognizer? = null
     private val history = JSONArray()
@@ -103,9 +104,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "ટાસ્ક ચલાવો"
             setOnClickListener { submitTask() }
         }
+        planButton = Button(this).apply {
+            text = "યોજના બનાવો"
+            setOnClickListener { submitTask(planOnly = true) }
+        }
         actions.addView(voiceButton, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(actions)
+        root.addView(planButton)
+
+        val utilityActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        utilityActions.addView(Button(this).apply {
+            text = "નવી ચેટ"
+            setOnClickListener { clearConversation() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        utilityActions.addView(Button(this).apply {
+            text = "સર્વર ચેક"
+            setOnClickListener { checkServer() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(utilityActions)
 
         val webButton = Button(this).apply {
             text = "વેબ પર શોધો"
@@ -146,7 +166,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setContentView(root)
     }
 
-    private fun submitTask() {
+    private fun submitTask(planOnly: Boolean = false) {
         val prompt = taskInput.text.toString().trim()
         if (prompt.isEmpty()) {
             showMessage("પહેલાં ટાસ્ક લખો અથવા બોલો.")
@@ -154,23 +174,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         sendButton.isEnabled = false
         voiceButton.isEnabled = false
+        planButton.isEnabled = false
         showMessage("JARVIS વિચારી રહ્યું છે...")
         thread {
-            val answer = callBackend(prompt)
+            val answer = callBackend(prompt, if (planOnly) "/agent/plan" else "/task")
             runOnUiThread {
                 sendButton.isEnabled = true
                 voiceButton.isEnabled = true
-                showMessage(answer)
+                planButton.isEnabled = true
+                appendExchange(prompt, answer)
                 if (answer.isNotBlank()) speak(answer)
                 taskInput.text.clear()
             }
         }
     }
 
-    private fun callBackend(prompt: String): String {
+    private fun callBackend(prompt: String, endpoint: String = "/task"): String {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL("https://jervis-ai-money-maker-1.onrender.com/task").openConnection() as HttpURLConnection).apply {
+            conn = (URL("https://jervis-ai-money-maker-1.onrender.com$endpoint").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 30000
                 readTimeout = 120000
@@ -263,6 +285,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 transcript.text = "છેલ્લો જવાબ:\n$last"
             }
         } catch (_: Exception) { }
+    }
+
+    private fun appendExchange(prompt: String, answer: String) {
+        val display = StringBuilder(transcript.text)
+        if (display.isNotEmpty()) display.append("\n\n")
+        display.append("તમે:\n").append(prompt)
+            .append("\n\nJARVIS:\n").append(answer)
+        transcript.text = display.toString()
+    }
+
+    private fun clearConversation() {
+        history.clear()
+        prefs.edit().remove("history").apply()
+        transcript.text = "નવી ચેટ શરૂ થઈ. તમારું કામ લખો અથવા બોલો."
+    }
+
+    private fun checkServer() {
+        showMessage("સર્વર તપાસી રહ્યું છે...")
+        thread {
+            var connection: HttpURLConnection? = null
+            val result = try {
+                connection = (URL("https://jervis-ai-money-maker-1.onrender.com/health").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                if (code in 200..299) {
+                    val json = JSONObject(body)
+                    "સર્વર: ONLINE\nAI Key configured: " + json.optBoolean("aiConfigured") +
+                        "\nModel: " + json.optString("model")
+                } else "સર્વર HTTP $code: $body"
+            } catch (e: Exception) {
+                "સર્વર કનેક્શન નિષ્ફળ: " + (e.message ?: "Unknown error")
+            } finally {
+                connection?.disconnect()
+            }
+            runOnUiThread { showMessage(result) }
+        }
     }
 
     private fun showMessage(message: String) {
