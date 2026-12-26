@@ -55,7 +55,7 @@ class JarvisAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return ""
         val collected = linkedSetOf<String>()
         collectText(root, collected, maxChars)
-        return collected.joinToString("\\n").take(maxChars)
+        return collected.joinToString("\n").take(maxChars)
     }
 
     private fun collectText(node: AccessibilityNodeInfo, output: MutableSet<String>, maxChars: Int) {
