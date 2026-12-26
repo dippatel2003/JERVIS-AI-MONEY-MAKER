@@ -179,6 +179,20 @@ function runAgentTool(name, args) {
     const now = new Date();
     return { iso: now.toISOString(), utc: now.toUTCString(), unix_ms: now.getTime() };
   }
+  if (name === "request_phone_action") {
+    const action = String(args.action || "");
+    const allowed = ["open_app", "tap_text", "type_text", "press_back"];
+    if (!allowed.includes(action)) throw new Error("Unsupported phone action.");
+    const target = String(args.target || "").trim().slice(0, 120);
+    const value = String(args.text || "").slice(0, 1000);
+    if (action === "open_app" && !["chrome", "youtube", "gmail", "whatsapp", "settings", "maps", "phone", "camera"].includes(target.toLowerCase())) {
+      throw new Error("App is not in the supported app allowlist.");
+    }
+    if (action === "tap_text" && !target) throw new Error("A visible button or label is required.");
+    if (action === "type_text" && !value) throw new Error("Text to enter is required.");
+    return { pendingConfirmation: true, action, target, text: value,
+      message: "This action is only a proposal. The Android app must show it to the user and receive confirmation before execution." };
+  }
   if (name === "convert_units") {
     const value = Number(args.value);
     if (!Number.isFinite(value)) throw new Error("Value must be a finite number.");
@@ -212,6 +226,19 @@ const AGENT_TOOLS = [{
         type: "OBJECT",
         properties: { expression: { type: "STRING", description: "Arithmetic expression, for example (1250*18)/100" } },
         required: ["expression"]
+      }
+    },
+    {
+      name: "request_phone_action",
+      description: "Propose a phone action for the Android app to show in a confirmation dialog. The action is NOT executed by the server. Use only for clear user-requested actions. Supported: open_app with allowlisted app name; tap_text with exact visible label; type_text with text for the currently focused field; press_back.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          action: { type: "STRING" },
+          target: { type: "STRING", description: "For open_app, one of chrome, youtube, gmail, whatsapp, settings, maps, phone, camera. For tap_text, visible label." },
+          text: { type: "STRING", description: "Text to enter for type_text." }
+        },
+        required: ["action"]
       }
     },
     {
@@ -263,6 +290,7 @@ app.post("/agent/run", async (req, res) => {
       task + "\nPLAN:\n" + plan
     );
     const toolLog = [];
+    const pendingActions = [];
     for (let round = 0; round < 5; round++) {
       const calls = result.response.functionCalls ? (result.response.functionCalls() || []) : [];
       if (!calls.length) break;
@@ -271,6 +299,9 @@ app.post("/agent/run", async (req, res) => {
         if (toolLog.length >= 5) break;
         try {
           const output = runAgentTool(call.name, call.args || {});
+          if (call.name === "request_phone_action" && output.pendingConfirmation) {
+            pendingActions.push({ action: output.action, target: output.target, text: output.text });
+          }
           toolLog.push({ tool: call.name, status: "success", output });
           functionResponses.push({ functionResponse: { name: call.name, response: output } });
         } catch (toolError) {
@@ -292,10 +323,12 @@ app.post("/agent/run", async (req, res) => {
       plan,
       response,
       toolsUsed: toolLog,
+      pendingActions,
       model: MODEL_NAME,
       mode: "agent",
       executed: toolLog.length > 0,
       externalActionsExecuted: false,
+      pendingUserConfirmation: pendingActions.length > 0,
       note: "Only the listed built-in calculation/time/unit tools were executed. External actions were not performed."
     });
   } catch (error) {
