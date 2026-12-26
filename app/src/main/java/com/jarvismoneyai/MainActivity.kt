@@ -1,100 +1,271 @@
 package com.jarvismoneyai
 
+import android.Manifest
 import android.app.Activity
-import android.os.Bundle
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.View
 import android.widget.*
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.util.Locale
 import kotlin.concurrent.thread
 
-class MainActivity : Activity() {
-    private lateinit var log: TextView
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private lateinit var transcript: TextView
     private lateinit var taskInput: EditText
+    private lateinit var sendButton: Button
+    private lateinit var voiceButton: Button
+    private lateinit var tts: TextToSpeech
+    private var speechRecognizer: SpeechRecognizer? = null
+    private val history = JSONArray()
+    private val prefs by lazy { getSharedPreferences("jarvis", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val layout = LinearLayout(this)
-        layout.orientation = LinearLayout.VERTICAL
-        layout.setPadding(24, 40, 24, 24)
-        layout.setBackgroundColor(Color.rgb(15, 23, 42))
+        tts = TextToSpeech(this, this)
+        buildScreen()
+        restoreHistory()
+    }
 
-        val title = TextView(this)
-        title.text = "JARVIS MONEY AI"
-        title.textSize = 26f
-        title.setTextColor(Color.WHITE)
-        title.gravity = Gravity.CENTER
-        layout.addView(title)
+    private fun buildScreen() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 28, 22, 18)
+            setBackgroundColor(Color.rgb(10, 17, 32))
+        }
+        val title = TextView(this).apply {
+            text = "JARVIS MONEY AI"
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        root.addView(title)
+        root.addView(TextView(this).apply {
+            text = "તમારો ગુજરાતી AI ડિજિટલ સહાયક"
+            textSize = 15f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+            setPadding(0, 6, 0, 18)
+        })
 
-        val subtitle = TextView(this)
-        subtitle.text = "તમારો AI Digital Assistant"
-        subtitle.textSize = 16f
-        subtitle.setTextColor(Color.LTGRAY)
-        subtitle.gravity = Gravity.CENTER
-        layout.addView(subtitle)
+        taskInput = EditText(this).apply {
+            hint = "કામ લખો અથવા માઇકથી બોલો..."
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            minLines = 2
+            gravity = Gravity.TOP
+            setPadding(14, 12, 14, 12)
+            setBackgroundColor(Color.rgb(30, 41, 59))
+        }
+        root.addView(taskInput)
 
-        taskInput = EditText(this)
-        taskInput.hint = "તમારું Task અહીં લખો"
-        taskInput.setTextColor(Color.WHITE)
-        taskInput.setHintTextColor(Color.GRAY)
-        layout.addView(taskInput)
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        voiceButton = Button(this).apply {
+            text = "🎙 બોલો"
+            setOnClickListener { startVoiceInput() }
+        }
+        sendButton = Button(this).apply {
+            text = "ટાસ્ક ચલાવો"
+            setOnClickListener { submitTask() }
+        }
+        actions.addView(voiceButton, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(actions)
 
-        val button = Button(this)
-        button.text = "Start Task"
-        layout.addView(button)
-
-        val scroll = ScrollView(this)
-        log = TextView(this)
-        log.text = "Ready. Task લખો અને Start Task દબાવો."
-        log.setTextColor(Color.WHITE)
-        log.textSize = 16f
-        scroll.addView(log)
-        scroll.setPadding(0, 16, 0, 0)
-        layout.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        button.setOnClickListener {
-            val prompt = taskInput.text.toString().trim()
-            if (prompt.isEmpty()) {
-                log.text = "પહેલાં Task લખો."
-                return@setOnClickListener
-            }
-            log.text = "AI response mate request mokli rahyo chhu..."
-            thread {
-                val result = callBackend(prompt)
-                runOnUiThread { log.text = result }
+        val webButton = Button(this).apply {
+            text = "વેબ પર શોધો"
+            setOnClickListener {
+                val q = taskInput.text.toString().trim()
+                if (q.isNotEmpty()) {
+                    val encoded = URLEncoder.encode(q, "UTF-8")
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded")))
+                } else {
+                    showMessage("પહેલાં શોધવાનો વિષય લખો.")
+                }
             }
         }
-        setContentView(layout)
+        root.addView(webButton)
+
+        root.addView(TextView(this).apply {
+            text = "JARVIS જવાબ"
+            textSize = 17f
+            setTextColor(Color.rgb(125, 211, 252))
+            setPadding(0, 12, 0, 6)
+        })
+        val scroll = ScrollView(this)
+        transcript = TextView(this).apply {
+            text = "તૈયાર છું. તમારું કામ લખો અથવા બોલો."
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setPadding(12, 12, 12, 18)
+        }
+        scroll.addView(transcript)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val footer = TextView(this).apply {
+            text = "નોંધ: વેબસાઇટ પર અંતિમ સબમિટ, ચુકવણી કે ટ્રેડ માટે તમારી મંજૂરી જરૂરી છે."
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+        }
+        root.addView(footer)
+        setContentView(root)
+    }
+
+    private fun submitTask() {
+        val prompt = taskInput.text.toString().trim()
+        if (prompt.isEmpty()) {
+            showMessage("પહેલાં ટાસ્ક લખો અથવા બોલો.")
+            return
+        }
+        sendButton.isEnabled = false
+        voiceButton.isEnabled = false
+        showMessage("JARVIS વિચારી રહ્યું છે...")
+        thread {
+            val answer = callBackend(prompt)
+            runOnUiThread {
+                sendButton.isEnabled = true
+                voiceButton.isEnabled = true
+                showMessage(answer)
+                if (answer.isNotBlank()) speak(answer)
+                taskInput.text.clear()
+            }
+        }
     }
 
     private fun callBackend(prompt: String): String {
+        var conn: HttpURLConnection? = null
         return try {
-            val url = URL("https://jervis-ai-money-maker-1.onrender.com/task")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (URL("https://jervis-ai-money-maker-1.onrender.com/task").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 30000
                 readTimeout = 120000
                 doOutput = true
-                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
-            val body = JSONObject().put("task", prompt).toString()
+            val body = JSONObject()
+                .put("task", prompt)
+                .put("history", history)
+                .toString()
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            if (conn.responseCode in 200..299) {
-                val json = JSONObject(response)
-                if (json.optBoolean("success")) {
-                    json.optString("response", "No response received")
-                } else {
-                    "Error: ${json.optString("error", "Unknown error")}"
-                }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            val json = JSONObject(raw)
+            if (code !in 200..299 || !json.optBoolean("success")) {
+                "ભૂલ: " + json.optString("error", "HTTP $code")
             } else {
-                "HTTP ${conn.responseCode}: $response"
+                val answer = json.optString("response", "જવાબ મળ્યો નથી.")
+                synchronized(history) {
+                    history.put(JSONObject().put("role", "user").put("text", prompt))
+                    history.put(JSONObject().put("role", "model").put("text", answer))
+                    while (history.length() > 12) history.remove(0)
+                    prefs.edit().putString("history", history.toString()).apply()
+                }
+                answer
             }
         } catch (e: Exception) {
-            "Connection error: ${e.message}"
+            "કનેક્શન સમસ્યા: ${e.message ?: "કૃપા કરીને ફરી પ્રયાસ કરો."}"
+        } finally {
+            conn?.disconnect()
         }
+    }
+
+    private fun startVoiceInput() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            showMessage("આ ફોનમાં Voice Recognition ઉપલબ્ધ નથી.")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41)
+            return
+        }
+        speechRecognizer?.destroy()
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+            setRecognitionListener(object : android.speech.RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { showMessage("સાંભળી રહ્યો છું...") }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { voiceButton.isEnabled = true }
+                override fun onError(error: Int) {
+                    runOnUiThread { showMessage("અવાજ સમજાયો નથી. ફરી પ્રયાસ કરો.") }
+                }
+                override fun onResults(results: Bundle?) {
+                    val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    runOnUiThread { if (!words.isNullOrBlank()) taskInput.setText(words) }
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "gu-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "gu-IN")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "તમારું ટાસ્ક બોલો")
+            }
+            startListening(intent)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 41 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            startVoiceInput()
+        } else if (requestCode == 41) {
+            showMessage("Voice માટે Microphone permission આપવી પડશે.")
+        }
+    }
+
+    private fun restoreHistory() {
+        try {
+            val saved = prefs.getString("history", "[]") ?: "[]"
+            val array = JSONArray(saved)
+            for (i in 0 until array.length()) history.put(array.getJSONObject(i))
+            if (history.length() > 0) {
+                val last = history.getJSONObject(history.length() - 1).optString("text")
+                transcript.text = "છેલ્લો જવાબ:\n$last"
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun showMessage(message: String) {
+        runOnUiThread { transcript.text = message }
+    }
+
+    private fun speak(message: String) {
+        if (::tts.isInitialized) {
+            val short = if (message.length > 2500) message.take(2500) else message
+            tts.speak(short, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+        }
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val result = tts.setLanguage(Locale("gu", "IN"))
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts.language = Locale("en", "IN")
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        speechRecognizer?.destroy()
+        if (::tts.isInitialized) tts.shutdown()
+        super.onDestroy()
     }
 }
