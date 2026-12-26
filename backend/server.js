@@ -196,8 +196,8 @@ function runAgentTool(name, args) {
     if (action === "open_url" && !/^https?:\/\//i.test(target)) throw new Error("Only http/https URLs are allowed.");
     if (action === "search_web" && !target) throw new Error("A search query is required.");
     if (action === "compose_email" && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target) || !value)) throw new Error("A valid recipient and email body are required.");
-    if (action === "prepare_whatsapp" && (!value || (target && !/^\\+?[0-9]{7,15}$/.test(target)))) throw new Error("A message and optional valid phone number are required for WhatsApp.");
-    if (action === "prepare_sms" && (!/^\\+?[0-9]{7,15}$/.test(target) || !value)) throw new Error("A valid phone number and SMS text are required.");
+    if (action === "prepare_whatsapp" && (!value || (target && !/^\+?[0-9]{7,15}$/.test(target)))) throw new Error("A message and optional valid phone number are required for WhatsApp.");
+    if (action === "prepare_sms" && (!/^\+?[0-9]{7,15}$/.test(target) || !value)) throw new Error("A valid phone number and SMS text are required.");
     if (action === "type_text" && !value) throw new Error("Text to enter is required.");
     return {
       pendingConfirmation: true, action, target, text: value, subject,
