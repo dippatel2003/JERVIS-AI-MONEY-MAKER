@@ -116,6 +116,57 @@ app.post("/task", (req, res) => generate(req, res, "chat"));
 app.post("/chat", (req, res) => generate(req, res, "chat"));
 app.post("/agent/plan", (req, res) => generate(req, res, "plan"));
 
+
+// Multi-step agent: plans a task, completes reasoning/content work, and reports
+// external actions that still require integrations or user confirmation.
+app.post("/agent/run", async (req, res) => {
+  const task = validateTask(req, res);
+  if (!task) return;
+  try {
+    const genAI = new GoogleGenerativeAI(API_KEY);
+    const model = genAI.getGenerativeModel({
+      model: MODEL_NAME,
+      systemInstruction: SYSTEM_INSTRUCTION +
+        "\nYou are the execution engine for a multi-step digital assistant. Break work into concrete steps, complete all reasoning and content work possible, and clearly distinguish completed work from suggested external actions. Never claim external actions were performed. Ask for confirmation before sending, submitting, purchasing, deleting, paying, or trading.",
+      generationConfig: { temperature: 0.3, maxOutputTokens: 4096 }
+    });
+    const history = cleanHistory(req.body.history);
+    const planner = model.startChat({ history });
+    const planResult = await planner.sendMessage(
+      "Create a concise numbered execution plan for this task. Identify which steps you can complete inside this AI session and which require external access or user confirmation. Task: " + task
+    );
+    const plan = planResult.response.text();
+    if (!plan || !plan.trim()) {
+      return res.status(502).json({ success: false, error: "Agent could not create a plan. Please retry." });
+    }
+    const worker = model.startChat({ history });
+    const workResult = await worker.sendMessage(
+      "Execute the task as far as possible now, following this plan. Provide the actual completed deliverable, not just advice. Be transparent about anything that needs an external integration or user confirmation.\nTASK:\n" +
+      task + "\nPLAN:\n" + plan
+    );
+    const response = workResult.response.text();
+    if (!response || !response.trim()) {
+      return res.status(502).json({ success: false, error: "Agent returned an empty result. Please retry." });
+    }
+    return res.status(200).json({
+      success: true,
+      agent: "JARVIS MULTI-STEP AGENT",
+      plan,
+      response,
+      model: MODEL_NAME,
+      mode: "agent",
+      executed: false,
+      note: "Reasoning and content tasks were processed. External actions were not executed."
+    });
+  } catch (error) {
+    console.error("Agent run failed:", error && error.message ? error.message : error);
+    return res.status(502).json({
+      success: false,
+      error: "Agent run failed. Check the Gemini API key, model availability, quota, and Render logs."
+    });
+  }
+});
+
 app.use((error, _req, res, _next) => {
   if (error instanceof SyntaxError && "body" in error) {
     return res.status(400).json({ success: false, error: "Invalid JSON request body." });
