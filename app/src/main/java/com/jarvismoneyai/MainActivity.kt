@@ -175,7 +175,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         sendButton.isEnabled = false
         voiceButton.isEnabled = false
         planButton.isEnabled = false
-        showMessage("JARVIS વિચારી રહ્યું છે...")
+        Toast.makeText(this, "JARVIS વિચારી રહ્યું છે...", Toast.LENGTH_SHORT).show()
         thread {
             val answer = callBackend(prompt, if (planOnly) "/agent/plan" else "/task")
             runOnUiThread {
