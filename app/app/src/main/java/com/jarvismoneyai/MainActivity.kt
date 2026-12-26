@@ -2,11 +2,13 @@
 package com.jarvismoneyai
 
 import android.os.Bundle
+import android.view.View
 import android.widget.*
 import androidx.activity.ComponentActivity
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.StandardCharsets
 import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
@@ -17,36 +19,56 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var taskInput: EditText
     private lateinit var result: TextView
+    private lateinit var startButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val layout = LinearLayout(this)
-        layout.orientation = LinearLayout.VERTICAL
-        layout.setPadding(30, 40, 30, 30)
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(30, 40, 30, 30)
+        }
 
-        val title = TextView(this)
-        title.text = "JARVIS MONEY AI"
-        title.textSize = 28f
+        val title = TextView(this).apply {
+            text = "JARVIS MONEY AI"
+            textSize = 28f
+        }
 
-        status = TextView(this)
-        status.text = "AI is ready"
-        status.textSize = 18f
+        status = TextView(this).apply {
+            text = "Gemini AI Ready"
+            textSize = 18f
+        }
 
-        taskInput = EditText(this)
-        taskInput.hint = "Enter your task..."
+        taskInput = EditText(this).apply {
+            hint = "Enter your task..."
+            minLines = 2
+            gravity = android.view.Gravity.TOP
+        }
 
-        val startButton = Button(this)
-        startButton.text = "START AI AGENT"
+        startButton = Button(this).apply {
+            text = "START AI AGENT"
+        }
 
-        result = TextView(this)
-        result.textSize = 16f
+        val resultTitle = TextView(this).apply {
+            text = "AI RESPONSE"
+            textSize = 20f
+        }
+
+        result = TextView(this).apply {
+            text = "Your AI response will appear here."
+            textSize = 16f
+            setTextIsSelectable(true)
+        }
+
+        val scrollView = ScrollView(this)
+        scrollView.addView(result)
 
         layout.addView(title)
         layout.addView(status)
         layout.addView(taskInput)
         layout.addView(startButton)
-        layout.addView(result)
+        layout.addView(resultTitle)
+        layout.addView(scrollView)
 
         setContentView(layout)
 
@@ -56,7 +78,7 @@ class MainActivity : ComponentActivity() {
             if (task.isEmpty()) {
                 Toast.makeText(
                     this,
-                    "Enter a task first",
+                    "Please enter a task",
                     Toast.LENGTH_SHORT
                 ).show()
             } else {
@@ -66,53 +88,93 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendTask(task: String) {
-        status.text = "Please wait..."
+
+        startButton.isEnabled = false
+        status.text = "Gemini AI is working..."
+        result.text = "Processing your task..."
 
         thread {
+            var connection: HttpURLConnection? = null
+
             try {
-                val url = URL(backendUrl)
-                val connection =
-                    url.openConnection() as HttpURLConnection
+                connection =
+                    URL(backendUrl).openConnection()
+                            as HttpURLConnection
 
                 connection.requestMethod = "POST"
                 connection.connectTimeout = 30000
-                connection.readTimeout = 30000
+                connection.readTimeout = 60000
                 connection.doOutput = true
+
                 connection.setRequestProperty(
                     "Content-Type",
-                    "application/json"
+                    "application/json; charset=UTF-8"
                 )
 
                 val json = JSONObject()
                 json.put("task", task)
 
                 connection.outputStream.use {
-                    it.write(json.toString().toByteArray())
+                    it.write(
+                        json.toString().toByteArray(
+                            StandardCharsets.UTF_8
+                        )
+                    )
                 }
 
-                val responseCode = connection.responseCode
+                val code = connection.responseCode
 
                 val stream =
-                    if (responseCode in 200..299)
+                    if (code in 200..299) {
                         connection.inputStream
-                    else
+                    } else {
                         connection.errorStream
+                    }
 
-                val response = stream.bufferedReader().use {
-                    it.readText()
+                val response = stream?.bufferedReader(
+                    StandardCharsets.UTF_8
+                )?.use { it.readText() } ?: ""
+
+                val responseJson = JSONObject(response)
+
+                if (code in 200..299 &&
+                    responseJson.optBoolean("success")) {
+
+                    val answer = responseJson.optString(
+                        "response",
+                        "No response received"
+                    )
+
+                    runOnUiThread {
+                        status.text = "Gemini AI Connected"
+                        result.text = answer
+                    }
+
+                } else {
+                    val error = responseJson.optString(
+                        "error",
+                        "Server error: HTTP $code"
+                    )
+
+                    runOnUiThread {
+                        status.text = "Task failed"
+                        result.text = error
+                    }
                 }
-
-                runOnUiThread {
-                    status.text = "Response received"
-                    result.text = response
-                }
-
-                connection.disconnect()
 
             } catch (e: Exception) {
+
                 runOnUiThread {
-                    status.text = "Connection error"
-                    result.text = e.message ?: "Unknown error"
+                    status.text = "Connection Error"
+                    result.text =
+                        e.message ?: "Unknown error"
+                }
+
+            } finally {
+                connection?.disconnect()
+
+                runOnUiThread {
+                    startButton.isEnabled = true
                 }
             }
         }
