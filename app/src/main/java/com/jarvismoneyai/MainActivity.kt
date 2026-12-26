@@ -308,6 +308,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val action = item.optString("action")
         val target = item.optString("target")
         val value = item.optString("text")
+        val subject = item.optString("subject")
         return try {
             when (action) {
                 "open_app" -> {
