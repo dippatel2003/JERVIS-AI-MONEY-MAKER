@@ -31,6 +31,18 @@ Set these environment variables in the hosting service:
 - `GEMINI_API_KEY` — required; keep it server-side and never put it in the Android app.
 - `GEMINI_MODEL` — optional; defaults to `gemini-2.5-flash`.
 
+## Android phone automation (opt-in)
+
+The Android app includes an AccessibilityService that is OFF until the user explicitly enables it in Android Accessibility settings. When the agent proposes a supported phone action, the app displays a confirmation dialog. Only after the user taps **Approve & Run** does the app attempt the action.
+
+Supported proposals:
+- Open allowlisted apps: Chrome, YouTube, Gmail, WhatsApp, Settings, Maps, Phone, Camera
+- Open an HTTP/HTTPS URL or run a Google web search
+- Tap visible text, enter text into the currently focused field, scroll, and press Back
+- Prepare an email draft in the user's email app; it is not sent automatically
+
+The service can inspect visible UI text and interact with the current window while enabled. Enable it only if you understand and accept Android's accessibility permission warning. Do not use it to automate sensitive account changes, purchases, payments, or trades.
+
 ## Safety and current limits
 
-This version does not have browser, Gmail, phone-control, broker, payment, messaging, or background-job integrations. It does not send messages, submit forms, trade, purchase, or change accounts. Those capabilities require separate authenticated integrations and explicit user confirmation for consequential actions.
+This version does not have direct Gmail inbox access, broker, payment, messaging-send, or background-job integrations. Browser opening and basic opt-in Android UI actions are available through confirmation-gated proposals. It does not send messages, submit forms, trade, purchase, or change accounts. Those capabilities require separate authenticated integrations and explicit user confirmation for consequential actions.
