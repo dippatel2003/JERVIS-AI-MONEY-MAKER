@@ -239,6 +239,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     WorkManager.getInstance(this).enqueueUniquePeriodicWork(
                         name, ExistingPeriodicWorkPolicy.KEEP, request
                     )
+                    if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
+                    }
                     showMessage("Scheduled task save થઈ ગયું. દર $interval મિનિટે network ઉપલબ્ધ હોય ત્યારે JARVIS ચલાવશે. પરિણામ notification માં આવશે.")
                 }
             }
