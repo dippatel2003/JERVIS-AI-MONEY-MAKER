@@ -20,6 +20,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import kotlin.concurrent.thread
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -115,6 +122,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         actions.addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(actions)
         root.addView(planButton)
+        root.addView(Button(this).apply {
+            text = "⏰ Schedule recurring AI task"
+            setOnClickListener { showScheduleDialog() }
+        })
 
         val utilityActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -182,6 +193,56 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         root.addView(footer)
         setContentView(root)
+    }
+
+    private fun showScheduleDialog() {
+        val promptInput = EditText(this).apply {
+            hint = "What should JARVIS do automatically?"
+            minLines = 2
+            setTextColor(Color.BLACK)
+        }
+        val intervalInput = EditText(this).apply {
+            hint = "Repeat every 15+ minutes"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText("60")
+            setTextColor(Color.BLACK)
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 12, 40, 4)
+            addView(promptInput)
+            addView(intervalInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Schedule recurring AI task")
+            .setMessage("JARVIS will run this task in the background when network is available. Minimum interval: 15 minutes. Phone actions will only be proposed, not automatically approved.")
+            .setView(layout)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Schedule") { _, _ ->
+                val prompt = promptInput.text.toString().trim()
+                val interval = intervalInput.text.toString().toLongOrNull() ?: 60L
+                if (prompt.isBlank()) {
+                    showMessage("Scheduled task માટે કામ લખો.")
+                } else if (interval < 15L || interval > 10080L) {
+                    showMessage("Interval 15 મિનિટથી 7 દિવસ વચ્ચે રાખો.")
+                } else {
+                    val name = "jarvis_periodic_" + java.util.UUID.randomUUID().toString()
+                    val constraints = Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                    val request = PeriodicWorkRequestBuilder<ScheduledTaskWorker>(
+                        interval, TimeUnit.MINUTES
+                    )
+                        .setInputData(workDataOf("task" to prompt))
+                        .setConstraints(constraints)
+                        .build()
+                    WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+                        name, ExistingPeriodicWorkPolicy.KEEP, request
+                    )
+                    showMessage("Scheduled task save થઈ ગયું. દર $interval મિનિટે network ઉપલબ્ધ હોય ત્યારે JARVIS ચલાવશે. પરિણામ notification માં આવશે.")
+                }
+            }
+            .show()
     }
 
     private fun submitTask(planOnly: Boolean = false) {
