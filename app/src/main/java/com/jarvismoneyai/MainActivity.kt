@@ -304,18 +304,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         results.add(runApprovedPhoneAction(item))
                         Thread.sleep(1000)
                     }
-                    val screenText = results.firstOrNull { it.startsWith("SCREEN_TEXT:") }
-                    val pageSummary = if (screenText != null) {
-                        callBackend(
-                            "Summarize and analyze this user-approved visible screen text. Extract the key facts and next useful steps. Do not claim to have done any action.\n\n" + screenText.removePrefix("SCREEN_TEXT:"),
-                            "/agent/run"
-                        )
-                    } else ""
+                    val executionReport = results.joinToString("\n")
+                    // Feed verified device results back to the planner so it can decide
+                    // the next step instead of stopping after a single approved batch.
+                    // Every new phone-action batch is shown for user approval again.
+                    val continuation = callBackend(
+                        "Continue the user's original task using ONLY these actual Android execution results. " +
+                            "Do not repeat successful steps. If any step failed, explain why and choose a safe recovery or ask the user. " +
+                            "If more phone interaction is required, create the next small batch of request_phone_action proposals. " +
+                            "Do not claim a proposed action has run. Stop when the task is complete or user input is required. " +
+                            "Do not send messages, submit forms, make purchases, pay, delete data, or trade automatically.\n\n" +
+                            "ANDROID EXECUTION RESULTS:\n" + executionReport,
+                        "/agent/run"
+                    )
                     runOnUiThread {
-                        transcript.append("\n\nPhone automation:\n" + results.joinToString("\n"))
-                        if (pageSummary.isNotBlank()) {
-                            transcript.append("\n\nJARVIS page analysis:\n" + pageSummary)
-                            speak(pageSummary)
+                        transcript.append("\n\nPhone automation results:\n" + executionReport)
+                        if (continuation.isNotBlank()) {
+                            transcript.append("\n\nJARVIS next-step reasoning:\n" + continuation)
+                            speak(continuation)
                             showPendingPhoneActions()
                         }
                     }
