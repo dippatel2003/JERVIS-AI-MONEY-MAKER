@@ -122,10 +122,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         actions.addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(actions)
         root.addView(planButton)
-        root.addView(Button(this).apply {
-            text = "⏰ Schedule recurring AI task"
+        val scheduleActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        scheduleActions.addView(Button(this).apply {
+            text = "⏰ Schedule task"
             setOnClickListener { showScheduleDialog() }
-        })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        scheduleActions.addView(Button(this).apply {
+            text = "⏹ Cancel scheduled tasks"
+            setOnClickListener { cancelScheduledTasks() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(scheduleActions)
 
         val utilityActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -235,6 +243,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                         .setInputData(workDataOf("task" to prompt))
                         .setConstraints(constraints)
+                        .addTag("jarvis_recurring")
                         .build()
                     WorkManager.getInstance(this).enqueueUniquePeriodicWork(
                         name, ExistingPeriodicWorkPolicy.KEEP, request
@@ -245,6 +254,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     showMessage("Scheduled task save થઈ ગયું. દર $interval મિનિટે network ઉપલબ્ધ હોય ત્યારે JARVIS ચલાવશે. પરિણામ notification માં આવશે.")
                 }
+            }
+            .show()
+    }
+
+    private fun cancelScheduledTasks() {
+        AlertDialog.Builder(this)
+            .setTitle("Cancel scheduled tasks?")
+            .setMessage("આ એપના બધા recurring AI tasks બંધ થઈ જશે. ચાલુ chat અથવા phone actions પર અસર નહીં થાય.")
+            .setNegativeButton("Keep", null)
+            .setPositiveButton("Cancel all") { _, _ ->
+                WorkManager.getInstance(this).cancelAllWorkByTag("jarvis_recurring")
+                showMessage("બધા scheduled AI tasks cancel કરવાની વિનંતી મોકલી.")
             }
             .show()
     }
