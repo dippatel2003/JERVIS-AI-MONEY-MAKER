@@ -281,10 +281,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "press_back" -> "${index + 1}. Press Back"
                 else -> "${index + 1}. Unsupported action"
             }
-        }.joinToString("\\n")
+        }.joinToString("\n")
         AlertDialog.Builder(this)
             .setTitle("JARVIS phone action approval")
-            .setMessage("આ actions હજી execute થયા નથી. તમે મંજૂરી આપશો તો જ ફોન પર ચાલશે:\\n\\n$summary")
+            .setMessage("આ actions હજી execute થયા નથી. તમે મંજૂરી આપશો તો જ ફોન પર ચાલશે:\n\n$summary")
             .setNegativeButton("Cancel") { _, _ -> pendingPhoneActions = JSONArray() }
             .setPositiveButton("Approve & Run") { _, _ ->
                 val approved = pendingPhoneActions
@@ -297,7 +297,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         Thread.sleep(650)
                     }
                     runOnUiThread {
-                        transcript.append("\\n\\nPhone automation:\\n" + results.joinToString("\\n"))
+                        transcript.append("\n\nPhone automation:\n" + results.joinToString("\n"))
                     }
                 }
             }
