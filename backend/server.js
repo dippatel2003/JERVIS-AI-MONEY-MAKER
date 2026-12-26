@@ -338,10 +338,10 @@ app.post("/agent/run", async (req, res) => {
       pendingActions,
       model: MODEL_NAME,
       mode: "agent",
-      executed: toolLog.length > 0,
+      executed: toolLog.some(item => item.tool !== "request_phone_action" && item.status === "success"),
       externalActionsExecuted: false,
       pendingUserConfirmation: pendingActions.length > 0,
-      note: "Only the listed built-in calculation/time/unit tools were executed. External actions were not performed."
+      note: "Only built-in calculation/time/unit tools may have executed. Phone actions are proposals only and require Android user approval; no external action was executed by the server."
     });
   } catch (error) {
     console.error("Agent run failed:", error && error.message ? error.message : error);
