@@ -32,7 +32,7 @@ class ScheduledTaskWorker(
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
-            val payload = JSONObject().put("task", task).toString()
+            val scheduledPrompt = "This is a background scheduled run. Do not request or propose phone UI actions. Perform only safe server-side analysis using available tools, then report the result.\\n\\nTASK:\\n$task"\n            val payload = JSONObject().put("task", scheduledPrompt).toString()
             connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
