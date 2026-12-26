@@ -1,0 +1,48 @@
+name: JARVIS Live Agent Smoke Test
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+jobs:
+  live-agent-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check live backend health
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 30 \
+            https://jervis-ai-money-maker-1.onrender.com/health \
+            -o health.json
+          node -e '
+            const h = require("./health.json");
+            if (h.status !== "ok" || h.aiConfigured !== true) {
+              console.error("Backend health or Gemini configuration failed:", h);
+              process.exit(1);
+            }
+            console.log("Backend healthy; model:", h.model);
+          '
+
+      - name: Run a harmless live AI calculation task
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 180 \
+            -H "Content-Type: application/json" \
+            -d '{"task":"Use the calculate tool to calculate 19 * 23. Give the exact answer and briefly confirm the calculation tool result."}' \
+            https://jervis-ai-money-maker-1.onrender.com/agent/run \
+            -o agent-result.json
+          node -e '
+            const r = require("./agent-result.json");
+            if (r.success !== true || !String(r.response || "").includes("437")) {
+              console.error("Agent smoke test failed:", r);
+              process.exit(1);
+            }
+            const used = (r.toolsUsed || []).map(x => x.tool);
+            if (!used.includes("calculate")) {
+              console.error("Agent did not execute the expected calculation tool:", r);
+              process.exit(1);
+            }
+            console.log("Agent task passed. Tools:", used.join(", "));
+          '
