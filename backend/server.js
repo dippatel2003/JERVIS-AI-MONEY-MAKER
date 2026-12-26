@@ -28,7 +28,7 @@ app.get("/", (_req, res) => res.status(200).json({
   success: true,
   name: "JARVIS MONEY AI",
   status: "online",
-  endpoints: ["/health", "/task", "/chat", "/agent/plan"]
+  endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run"]
 }));
 
 app.get("/health", (_req, res) => res.status(200).json({
@@ -251,7 +251,7 @@ app.post("/agent/run", async (req, res) => {
     });
     const chat = model.startChat({ history: cleanHistory(req.body.history) });
     const planResult = await chat.sendMessage(
-      "Make a concise execution plan for this task. Do not answer the task yet.\\nTASK:\\n" + task
+      "Make a concise execution plan for this task. Do not answer the task yet.\nTASK:\n" + task
     );
     const plan = planResult.response.text();
     if (!plan || !plan.trim()) {
@@ -259,8 +259,8 @@ app.post("/agent/run", async (req, res) => {
     }
 
     let result = await chat.sendMessage(
-      "Now carry out the task using the plan. Invoke the available tools whenever useful, then provide the finished answer.\\nTASK:\\n" +
-      task + "\\nPLAN:\\n" + plan
+      "Now carry out the task using the plan. Invoke the available tools whenever useful, then provide the finished answer.\nTASK:\n" +
+      task + "\nPLAN:\n" + plan
     );
     const toolLog = [];
     for (let round = 0; round < 5; round++) {
