@@ -323,15 +323,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     // Feed verified device results back to the planner so it can decide
                     // the next step instead of stopping after a single approved batch.
                     // Every new phone-action batch is shown for user approval again.
-                    val continuation = callBackend(
-                        "Continue the user's original task using ONLY these actual Android execution results. " +
-                            "Do not repeat successful steps. If any step failed, explain why and choose a safe recovery or ask the user. " +
-                            "If more phone interaction is required, create the next small batch of request_phone_action proposals. " +
-                            "Do not claim a proposed action has run. Stop when the task is complete or user input is required. " +
-                            "Do not send messages, submit forms, make purchases, pay, delete data, or trade automatically.\n\n" +
-                            "ANDROID EXECUTION RESULTS:\n" + executionReport,
-                        "/agent/run"
-                    )
+                    val continuation = if (stopAutomationRequested) {
+                        "Phone automation was stopped by the user. No further actions will be proposed in this run."
+                    } else {
+                        callBackend(
+                            "Continue the user's original task using ONLY these actual Android execution results. " +
+                                "Do not repeat successful steps. If any step failed, explain why and choose a safe recovery or ask the user. " +
+                                "If more phone interaction is required, create the next small batch of request_phone_action proposals. " +
+                                "Do not claim a proposed action has run. Stop when the task is complete or user input is required. " +
+                                "Do not send messages, submit forms, make purchases, pay, delete data, or trade automatically.\n\n" +
+                                "ANDROID EXECUTION RESULTS:\n" + executionReport,
+                            "/agent/run"
+                        )
+                    }
                     runOnUiThread {
                         transcript.append("\n\nPhone automation results:\n" + executionReport)
                         if (continuation.isNotBlank()) {
