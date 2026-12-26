@@ -278,7 +278,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "open_app" -> "${index + 1}. Open app: $target"
                 "tap_text" -> "${index + 1}. Tap visible text: $target"
                 "type_text" -> "${index + 1}. Type text: $value"
-                "press_back" -> "${index + 1}. Press Back"
+                "press_back" -> "${index + 1}. Press Back"\n                "scroll_forward" -> "${index + 1}. Scroll down"\n                "scroll_backward" -> "${index + 1}. Scroll up"\n                "open_url" -> "${index + 1}. Open URL: $target"\n                "search_web" -> "${index + 1}. Search web: $target"\n                "compose_email" -> "${index + 1}. Prepare email to: $target"
                 else -> "${index + 1}. Unsupported action"
             }
         }.joinToString("\n")
@@ -337,6 +337,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val service = JarvisAccessibilityService.instance
                         ?: return "Accessibility service is not enabled."
                     if (service.setFocusedText(value)) "Entered text in focused field." else "No editable focused field found."
+                }
+                "open_url" -> {
+                    val uri = Uri.parse(target)
+                    if (uri.scheme != "https" && uri.scheme != "http") return "Blocked unsafe URL."
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    "Opened URL: $target"
+                }
+                "search_web" -> {
+                    val encoded = URLEncoder.encode(target, "UTF-8")
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded")))
+                    "Opened web search for: $target"
+                }
+                "compose_email" -> {
+                    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(target).matches()) return "Blocked invalid email address."
+                    val emailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$target")).apply {
+                        putExtra(Intent.EXTRA_SUBJECT, subject)
+                        putExtra(Intent.EXTRA_TEXT, value)
+                    }
+                    startActivity(Intent.createChooser(emailIntent, "Prepare email"))
+                    "Opened email draft. It has not been sent."
+                }
+                "scroll_forward" -> {
+                    val service = JarvisAccessibilityService.instance
+                        ?: return "Accessibility service is not enabled."
+                    if (service.scrollForward()) "Scrolled down" else "Scroll down failed"
+                }
+                "scroll_backward" -> {
+                    val service = JarvisAccessibilityService.instance
+                        ?: return "Accessibility service is not enabled."
+                    if (service.scrollBackward()) "Scrolled up" else "Scroll up failed"
                 }
                 "press_back" -> {
                     val service = JarvisAccessibilityService.instance
