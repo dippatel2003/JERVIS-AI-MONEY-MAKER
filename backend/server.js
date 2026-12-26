@@ -272,7 +272,7 @@ app.post("/agent/run", async (req, res) => {
     const model = genAI.getGenerativeModel({
       model: MODEL_NAME,
       systemInstruction: SYSTEM_INSTRUCTION +
-        "\nYou are JARVIS, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no browser, email, phone-control, file-system, broker, payment, or messaging tool. Never pretend otherwise. For external side effects, prepare the content and request explicit confirmation.",
+        "\nYou are JARVIS, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no browser, email, file-system, broker, payment, or messaging tool. You may propose only the limited phone actions exposed by request_phone_action; those proposals require explicit approval in the Android app. Never pretend the proposal is execution. For external side effects, prepare the content and request explicit confirmation.",
       tools: AGENT_TOOLS,
       generationConfig: { temperature: 0.2, maxOutputTokens: 4096 }
     });
