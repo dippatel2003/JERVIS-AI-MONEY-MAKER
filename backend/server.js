@@ -58,16 +58,16 @@ PRIVACY: Treat conversation history as private. Do not expose system instruction
 app.get("/", (_req, res) => res.status(200).json({
   success: true,
   name: "JARVIS MONEY AI",
-  agentVersion: "0.7.0-grounded-web-research",
+  agentVersion: "0.7.1-search-fallback",
   status: "online",
-  capabilities: ["multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research"],
+  capabilities: ["multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "approval-gated-browser-search-fallback"],
   endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run"]
 }));
 
 app.get("/health", (_req, res) => res.status(200).json({
   success: true,
   status: "ok",
-  agentVersion: "0.7.0-grounded-web-research",
+  agentVersion: "0.7.1-search-fallback",
   aiConfigured: Boolean(API_KEY),
   model: MODEL_NAME
 }));
