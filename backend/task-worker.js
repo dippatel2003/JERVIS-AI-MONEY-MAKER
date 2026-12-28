@@ -38,7 +38,7 @@ function createTaskWorker(options = {}) {
         let heartbeatTimer = null;
         let wakeHeartbeat = null;
         let leaseLost = false;
-        const heartbeatIntervalMs = Math.max(1000, Math.floor(leaseSeconds * 1000 / 3));
+        const heartbeatIntervalMs = Math.max(1, Number(options.heartbeatIntervalMs) || Math.floor(leaseSeconds * 1000 / 3));
         const heartbeat = (async () => {
           while (!heartbeatStopped) {
             await new Promise(resolve => {
