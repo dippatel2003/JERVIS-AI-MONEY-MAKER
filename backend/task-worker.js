@@ -5,7 +5,8 @@ function createTaskWorker(options = {}) {
   const leaseSeconds = Math.min(900, Math.max(60, Number(options.leaseSeconds) || 900));
   const logger = options.logger || console;
   if (!store || typeof store.claimNext !== "function" ||
-      typeof store.complete !== "function" || typeof store.fail !== "function") {
+      typeof store.complete !== "function" || typeof store.fail !== "function" ||
+      typeof store.extendLease !== "function") {
     throw new Error("A compatible persistent task store is required.");
   }
   if (typeof execute !== "function") throw new Error("A task execution function is required.");
@@ -33,10 +34,30 @@ function createTaskWorker(options = {}) {
           await wait(pollIntervalMs);
           continue;
         }
+        let heartbeatStopped = false;
+        let leaseLost = false;
+        const heartbeatIntervalMs = Math.max(1000, Math.floor(leaseSeconds * 1000 / 3));
+        const heartbeat = (async () => {
+          while (!heartbeatStopped) {
+            await wait(heartbeatIntervalMs);
+            if (heartbeatStopped) break;
+            try {
+              const renewed = await store.extendLease(task.id, task.attempts, leaseSeconds);
+              if (!renewed) {
+                leaseLost = true;
+                logger.warn("JARVIS task lease is no longer owned by this worker:", task.id);
+                break;
+              }
+            } catch (error) {
+              logger.warn("JARVIS task lease renewal failed:", task.id, error && error.message || error);
+            }
+          }
+        })();
         try {
           const result = await execute(task);
           const saved = await store.complete(task.id, result, task.attempts);
           if (!saved) logger.warn("JARVIS task completion was not recorded:", task.id);
+          if (leaseLost) logger.warn("JARVIS task finished after losing its lease:", task.id);
         } catch (error) {
           const message = String(error && error.message || error || "Task execution failed.");
           try {
@@ -44,6 +65,9 @@ function createTaskWorker(options = {}) {
           } catch (saveError) {
             logger.error("JARVIS task failure could not be saved:", saveError && saveError.message || saveError);
           }
+        } finally {
+          heartbeatStopped = true;
+          await heartbeat;
         }
       }
     } finally {
