@@ -214,7 +214,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showScheduleDialog() {
         val promptInput = EditText(this).apply {
-            hint = "What should JARVIS do automatically?"
+            hint = "What should JARVIS monitor or analyze automatically?"
             minLines = 2
             setTextColor(Color.BLACK)
         }
@@ -232,7 +232,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         AlertDialog.Builder(this)
             .setTitle("Schedule recurring AI task")
-            .setMessage("JARVIS will run this task in the background when network is available. Minimum interval: 15 minutes. Phone actions will only be proposed, not automatically approved.")
+            .setMessage("JARVIS will run safe server-side monitoring or analysis in the background when network is available. Minimum interval: 15 minutes. Background runs do not open apps, read your screen, or control your phone. Phone actions can only run from the active app after your approval.")
             .setView(layout)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Schedule") { _, _ ->
@@ -487,7 +487,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 "search_web" -> {
                     val encoded = URLEncoder.encode(target, "UTF-8")
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded")))
+                    runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded"))) }
                     "Opened web search for: $target"
                 }
                 "compose_email" -> {
