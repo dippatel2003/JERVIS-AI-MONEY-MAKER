@@ -25,6 +25,7 @@ The agent can invoke:
 - `get_current_time` — server UTC time
 - `convert_units` — supported length, mass, volume, and Celsius/Fahrenheit conversions
 - `evaluate_task_policy` — conservatively screens supplied task instructions for explicit task-specific AI/automation permission and disallowed requirements; screening only, never submits work
+- `evaluate_earning_opportunity` — checks whether supplied evidence covers AI permission, India eligibility, payout and minimum withdrawal, and flags prohibited requirements; evidence-presence screening only
 
 The response includes a plan, final answer, and `toolsUsed` execution log.
 
@@ -58,4 +59,6 @@ This version does not have direct Gmail inbox access, a server-side browser-cont
 
 ## AI-permitted digital task screening
 
-JARVIS can screen task instructions only when the user supplies the relevant text. A task is not considered eligible merely because a platform generally uses AI. The task-specific written instructions must explicitly permit the proposed AI/automation method. The screening tool flags common exclusions (human-only work, prohibited AI, CAPTCHA, fake engagement, multiple accounts, referral spam, deposits, paid subscriptions, and required identity/voice/photo/video submissions). India eligibility is reported as unknown unless evidence is supplied. The result is a conservative candidate screen, not independent legal or policy verification. JARVIS does not create contributor accounts, accept tasks, submit work, contact platforms, spend money, or access banking/payment accounts.
+JARVIS can screen task instructions only when the user supplies the relevant text. A task is not considered eligible merely because a platform generally uses AI. The task-specific written instructions must explicitly permit the proposed AI/automation method. The screening tool flags common exclusions (human-only work, prohibited AI, CAPTCHA, fake engagement, multiple accounts, referral spam, deposits, paid subscriptions, and required identity/voice/photo/video submissions). India eligibility is reported as unknown unless evidence is supplied. The result is a conservative candidate screen, not independent legal or policy verification.
+The earning-opportunity evaluator returns `candidate_for_human_review_only` only when all five evidence gates are present and no disallowed requirement is detected. This is not verification of authenticity or current availability. All other incomplete cases are held/rejected. No task is accepted or submitted.
+ JARVIS does not create contributor accounts, accept tasks, submit work, contact platforms, spend money, or access banking/payment accounts.
