@@ -85,7 +85,7 @@ function createTaskStore(options = {}) {
     const idempotencyKey = options.idempotencyKey == null || options.idempotencyKey === ""
       ? null
       : String(options.idempotencyKey).trim();
-    if (idempotencyKey && (idempotencyKey.length > 200 || /[\\r\\n]/.test(idempotencyKey))) {
+    if (idempotencyKey && (idempotencyKey.length > 200 || /[\r\n]/.test(idempotencyKey))) {
       throw new Error("idempotencyKey must be 1 to 200 characters without line breaks.");
     }
     const id = randomUUID();
