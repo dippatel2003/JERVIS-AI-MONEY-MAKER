@@ -130,3 +130,43 @@ test("unit conversion rejects incompatible dimensions", () => {
   );
   assert.equal(runAgentTool("convert_units", { value: 1, from: "km", to: "m" }).result, 1000);
 });
+
+
+test("HTTP API returns clear client errors for malformed and oversized JSON", async () => {
+  const { app } = require("../backend/server");
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const address = server.address();
+    const base = `http://127.0.0.1:${address.port}`;
+
+    const malformed = await fetch(`${base}/task`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{not-json"
+    });
+    assert.equal(malformed.status, 400);
+    assert.match((await malformed.json()).error, /invalid json/i);
+
+    const oversized = await fetch(`${base}/task`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task: "x".repeat(1_050_000) })
+    });
+    assert.equal(oversized.status, 413);
+    assert.match((await oversized.json()).error, /too large/i);
+
+    const missingTask = await fetch(`${base}/task`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({})
+    });
+    assert.equal(missingTask.status, 400);
+    assert.match((await missingTask.json()).error, /enter a task/i);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
