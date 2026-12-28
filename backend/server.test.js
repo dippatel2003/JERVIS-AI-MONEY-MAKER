@@ -75,3 +75,11 @@ test("web research intent is detected for online opportunity and market research
   assert.equal(needsWebResearch("Research online competitors and suppliers"), true);
   assert.equal(needsWebResearch("Calculate 19 * 23"), false);
 });
+
+test("web research intent is detected in Gujarati and Hindi", () => {
+  const { needsWebResearch } = require("../backend/server");
+  assert.equal(needsWebResearch("ગુજરાતમાં કમાણીની તક શોધી આપ"), true);
+  assert.equal(needsWebResearch("વેબ પર શોધ કરીને તાજી માહિતી આપ"), true);
+  assert.equal(needsWebResearch("भारत में ऑनलाइन नौकरी के अवसर खोजो"), true);
+  assert.equal(needsWebResearch("Calculate 250 + 75"), false);
+});
