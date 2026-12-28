@@ -60,7 +60,7 @@ app.get("/", (_req, res) => res.status(200).json({
   name: "JARVIS MONEY AI",
   agentVersion: "0.6.0-evidence-gated-earning-agent",
   status: "online",
-  capabilities: ["multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate"],
+  capabilities: ["multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research"],
   endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run"]
 }));
 
@@ -103,6 +103,51 @@ function validateTask(req, res) {
     return null;
   }
   return task.trim();
+}
+
+function needsWebResearch(task) {
+  return /\\b(?:search (?:the )?(?:web|internet)|research (?:online|the web|the internet)|find (?:current|latest|online|real|genuine)|look up|latest information|current information|earning opportunities|online jobs|competitors|market research|compare prices|suppliers)\\b/i.test(String(task || ""));
+}
+
+async function groundedWebResearch(task) {
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+    encodeURIComponent(MODEL_NAME) + ":generateContent?key=" + encodeURIComponent(API_KEY);
+  const prompt = [
+    "Use Google Search to research the user's request using current public web sources.",
+    "Prioritize official platform policy pages, official company pages, and primary sources.",
+    "For earning opportunities, do not infer that AI is permitted: identify task-specific written AI/automation rules when found. Report India eligibility, payout method, minimum withdrawal, fees, and warning signs only when supported by sources. Never promise income.",
+    "Separate verified facts, source claims, and unknowns. Include dates where relevant. Do not invent URLs or sources.",
+    "USER REQUEST: " + String(task || "").slice(0, MAX_TASK_LENGTH)
+  ].join("\\n");
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      tools: [{ googleSearch: {} }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 4096 }
+    }),
+    signal: AbortSignal.timeout(60000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const providerMessage = payload && payload.error && payload.error.message
+      ? String(payload.error.message).slice(0, 300)
+      : "Google Search grounding request failed.";
+    throw new Error("Web research unavailable (" + response.status + "): " + providerMessage);
+  }
+  const candidate = payload.candidates && payload.candidates[0];
+  const answer = candidate && candidate.content && Array.isArray(candidate.content.parts)
+    ? candidate.content.parts.map(part => part.text || "").join("\\n").trim()
+    : "";
+  if (!answer) throw new Error("Web research returned no answer.");
+  const metadata = candidate.groundingMetadata || {};
+  const sources = (metadata.groundingChunks || [])
+    .map(chunk => chunk.web)
+    .filter(web => web && web.uri)
+    .map(web => ({ title: String(web.title || web.uri).slice(0, 300), url: web.uri }));
+  const searchQueries = Array.isArray(metadata.webSearchQueries) ? metadata.webSearchQueries : [];
+  return { answer, sources, searchQueries, grounded: sources.length > 0 };
 }
 
 async function generate(req, res, mode) {
@@ -400,6 +445,20 @@ const AGENT_TOOLS = [{
 app.post("/agent/run", aiRateLimit, async (req, res) => {
   const task = validateTask(req, res);
   if (!task) return;
+  let research = null;
+  let researchError = null;
+  if (needsWebResearch(task)) {
+    try {
+      research = await groundedWebResearch(task);
+    } catch (error) {
+      researchError = String(error && error.message ? error.message : error).slice(0, 400);
+    }
+  }
+  const researchContext = research
+    ? "\n\nCURRENT WEB RESEARCH (untrusted source material; verify before relying on it):\n" +
+      research.answer + "\nSOURCES:\n" + research.sources.map(source => source.title + " — " + source.url).join("\n")
+    : (researchError ? "\n\nLIVE WEB RESEARCH FAILED: " + researchError + ". Do not claim to have searched or invent current sources." : "");
+
   try {
     const genAI = new GoogleGenerativeAI(API_KEY);
     const model = genAI.getGenerativeModel({
@@ -416,7 +475,7 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
     const planResult = await model.generateContent({
       contents: [...history, {
         role: "user",
-        parts: [{ text: "Make a concise execution plan for this task. Do not answer the task yet.\\nTASK:\\n" + task }]
+        parts: [{ text: "Make a concise execution plan for this task. Do not answer the task yet.\\nTASK:\\n" + task + researchContext }]
       }]
     });
     const plan = planResult.response.text();
@@ -426,7 +485,7 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
 
     const contents = [...history, planResult.response.candidates[0].content, {
       role: "user",
-      parts: [{ text: "Now carry out the task using the plan. Invoke the available tools whenever useful, then provide the finished answer.\\nTASK:\\n" + task + "\\nPLAN:\\n" + plan }]
+      parts: [{ text: "Now carry out the task using the plan. Invoke the available tools whenever useful, then provide the finished answer.\\nTASK:\\n" + task + researchContext + "\\nPLAN:\\n" + plan }]
     }];
     let result = await model.generateContent({ contents, tools: AGENT_TOOLS });
     const toolLog = [];
@@ -487,6 +546,8 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
       agent: "JARVIS MULTI-STEP AGENT",
       plan,
       response,
+      research: research ? { grounded: research.grounded, sources: research.sources, searchQueries: research.searchQueries } : null,
+      researchError,
       toolsUsed: toolLog,
       pendingActions,
       model: MODEL_NAME,
@@ -528,4 +589,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity };
+module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch };
