@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node backend/server.js",
     "check": "node --check backend/server.js",
-    "test": "node --test backend/server.test.js"
+    "test": "node --test backend/*.test.js"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
