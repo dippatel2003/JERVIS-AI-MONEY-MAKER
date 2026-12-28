@@ -279,7 +279,7 @@ app.post("/agent/plan", aiRateLimit, (req, res) => generate(req, res, "plan"));
 
 // Durable task records are stored in PostgreSQL. Execution is deliberately
 // separate: a queued record is not reported as completed until a worker runs it.
-app.post("/agent/tasks", requireTaskApiKey, async (req, res) => {
+app.post("/agent/tasks", aiRateLimit, requireTaskApiKey, async (req, res) => {
   try {
     const store = getTaskStore();
     if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured. Set DATABASE_URL." });
@@ -292,7 +292,7 @@ app.post("/agent/tasks", requireTaskApiKey, async (req, res) => {
     return res.status(400).json({ success: false, error: String(error.message || "Could not save task.").slice(0, 300) });
   }
 });
-app.get("/agent/tasks", requireTaskApiKey, async (req, res) => {
+app.get("/agent/tasks", aiRateLimit, requireTaskApiKey, async (req, res) => {
   try {
     const store = getTaskStore();
     if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured. Set DATABASE_URL." });
@@ -302,7 +302,7 @@ app.get("/agent/tasks", requireTaskApiKey, async (req, res) => {
     return res.status(503).json({ success: false, error: "Could not read persistent tasks." });
   }
 });
-app.get("/agent/tasks/:id", requireTaskApiKey, async (req, res) => {
+app.get("/agent/tasks/:id", aiRateLimit, requireTaskApiKey, async (req, res) => {
   try {
     const store = getTaskStore();
     if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured. Set DATABASE_URL." });
