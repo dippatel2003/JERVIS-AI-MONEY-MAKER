@@ -647,8 +647,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
                 if (code in 200..299) {
                     val json = JSONObject(body)
-                    "સર્વર: ONLINE\nAI Key configured: " + json.optBoolean("aiConfigured") +
-                        "\nModel: " + json.optString("model")
+                    "સર્વર: ONLINE" +
+                        "\nAgent version: " + json.optString("agentVersion", "unknown") +
+                        "\nAI key present: " + json.optBoolean("aiConfigured") +
+                        "\nModel: " + json.optString("model") +
+                        "\nનોંધ: key present હોવું એટલે key valid હોવાની ખાતરી નથી."
                 } else "સર્વર HTTP $code: $body"
             } catch (e: Exception) {
                 "સર્વર કનેક્શન નિષ્ફળ: " + (e.message ?: "Unknown error")
