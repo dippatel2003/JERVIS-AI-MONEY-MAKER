@@ -26,7 +26,7 @@ function createTaskWorker(options = {}) {
         try {
           task = await store.claimNext(leaseSeconds);
         } catch (error) {
-          logger.error("JARVIS task claim failed:", error && error.message || error);
+          logger.error("NEXORA task claim failed:", error && error.message || error);
           await wait(pollIntervalMs);
           continue;
         }
@@ -52,28 +52,28 @@ function createTaskWorker(options = {}) {
               const renewed = await store.extendLease(task.id, task.attempts, leaseSeconds);
               if (!renewed) {
                 leaseLost = true;
-                logger.warn("JARVIS task lease is no longer owned by this worker:", task.id);
+                logger.warn("NEXORA task lease is no longer owned by this worker:", task.id);
                 break;
               }
             } catch (error) {
-              logger.warn("JARVIS task lease renewal failed:", task.id, error && error.message || error);
+              logger.warn("NEXORA task lease renewal failed:", task.id, error && error.message || error);
             }
           }
         })();
         try {
           const result = await execute(task);
           if (leaseLost) {
-            logger.warn("JARVIS task result discarded because this worker no longer owns the lease:", task.id);
+            logger.warn("NEXORA task result discarded because this worker no longer owns the lease:", task.id);
           } else {
             const saved = await store.complete(task.id, result, task.attempts);
-            if (!saved) logger.warn("JARVIS task completion was not recorded:", task.id);
+            if (!saved) logger.warn("NEXORA task completion was not recorded:", task.id);
           }
         } catch (error) {
           const message = String(error && error.message || error || "Task execution failed.");
           try {
             await store.fail(task.id, message, task.attempts);
           } catch (saveError) {
-            logger.error("JARVIS task failure could not be saved:", saveError && saveError.message || saveError);
+            logger.error("NEXORA task failure could not be saved:", saveError && saveError.message || saveError);
           }
         } finally {
           heartbeatStopped = true;
