@@ -19,7 +19,7 @@ Send `Authorization: Bearer <TASK_API_KEY>` (or `x-task-api-key`).
 - `GET /agent/tasks?status=queued&limit=25` — list recent tasks.
 - `GET /agent/tasks/:id` — retrieve one task.
 
-The task store module provides atomic `claimNext`, `complete`, and `fail` operations. When `TASK_WORKER_ENABLED=true`, the backend starts one in-process worker that claims due tasks, calls the existing `/agent/run` pipeline, and persists the result. Claims use PostgreSQL row locking and expiring leases so concurrent workers cannot claim the same task. Failed work is retried up to its configured attempt limit with exponential backoff. If the process restarts while a task is running, its lease expires and another worker cycle can reclaim it.
+The task store module provides atomic `claimNext`, `complete`, and `fail` operations. When `TASK_WORKER_ENABLED=true`, the backend starts one in-process worker that claims due tasks, calls the existing `/agent/run` pipeline, and persists the result. Claims use PostgreSQL row locking and expiring leases so concurrent workers cannot claim the same task. While a task executes, the worker renews its lease periodically using the attempt number as a fencing token; a stale worker cannot renew or complete a lease reclaimed by a newer attempt. Failed work is retried up to its configured attempt limit with exponential backoff. If the process restarts while a task is running, its lease expires and another worker cycle can reclaim it.
 
 ## Important current limitation
 
