@@ -86,7 +86,7 @@ test("task store schedules exponential retry after a failed attempt", async () =
     async end() {}
   };
   const store = createTaskStore({ pool });
-  const task = await store.fail("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", "temporary provider error");
+  const task = await store.fail("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", "temporary provider error", 1);
   assert.match(updateSql, /WHEN attempts < max_attempts THEN 'queued' ELSE 'failed'/);
   assert.match(updateSql, /POWER\(2, GREATEST\(0, attempts - 1\)\)/);
   assert.equal(updateParams[0], "c6ad2f31-79d6-4a68-8b63-6d01e7a36b32");
@@ -114,7 +114,7 @@ test("task store marks a task failed after its final allowed attempt", async () 
     async end() {}
   };
   const store = createTaskStore({ pool });
-  const task = await store.fail("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", "permanent provider error");
+  const task = await store.fail("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", "permanent provider error", 3);
   assert.match(updateSql, /WHEN attempts < max_attempts THEN 'queued' ELSE 'failed'/);
   assert.match(updateSql, /finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW\(\) END/);
   assert.equal(task.status, "failed");
@@ -159,4 +159,26 @@ test("task store reclaims expired worker leases and terminally fails exhausted l
   assert.equal(task.attempts, 2);
   assert.equal(statements[0].sql, "BEGIN");
   assert.equal(statements.at(-1).sql, "COMMIT");
+});
+
+
+test("stale task attempts cannot overwrite a task reclaimed by a newer worker", async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      calls.push({ sql, params });
+      return { rows: [] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const staleComplete = await store.complete("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", { answer: 4 }, 1);
+  const staleFail = await store.fail("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", "late error", 1);
+  assert.equal(staleComplete, null);
+  assert.equal(staleFail, null);
+  assert.match(calls[0].sql, /attempts = \$3/);
+  assert.match(calls[1].sql, /attempts = \$3/);
+  assert.equal(calls[0].params[2], 1);
+  assert.equal(calls[1].params[2], 1);
 });
