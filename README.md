@@ -66,4 +66,4 @@ The earning-opportunity evaluator returns `candidate_for_human_review_only` only
 
 ## Persistent server-side task queue (preview)
 
-The backend now includes an authenticated PostgreSQL task-record API. Configure `DATABASE_URL` and a strong `TASK_API_KEY` in the hosting environment to enable it. See [backend/TASK_QUEUE.md](backend/TASK_QUEUE.md) for setup and API details. The queue persists task records and includes atomic worker claim/retry primitives, but automatic AI execution and restart-resume are not yet implemented. Do not treat a saved/queued task as completed work.
+The backend now includes an authenticated PostgreSQL task-record API. Configure `DATABASE_URL` and a strong `TASK_API_KEY` in the hosting environment to enable it. See [backend/TASK_QUEUE.md](backend/TASK_QUEUE.md) for setup and API details. The queue persists task records and includes an opt-in in-process worker (`TASK_WORKER_ENABLED=true`) that executes due tasks through the existing AI pipeline and resumes expired leases after restarts. Do not treat a saved/queued task as completed work; check its persisted status and result.
