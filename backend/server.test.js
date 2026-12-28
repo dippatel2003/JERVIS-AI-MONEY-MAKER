@@ -68,3 +68,10 @@ test("earning evaluator rejects human-only instructions even if AI permission te
   assert.equal(result.decision, "reject");
   assert.equal(result.safeToAcceptOrSubmit, false);
 });
+
+test("web research intent is detected for online opportunity and market research", () => {
+  const { needsWebResearch } = require("../backend/server");
+  assert.equal(needsWebResearch("Find current genuine earning opportunities in India"), true);
+  assert.equal(needsWebResearch("Research online competitors and suppliers"), true);
+  assert.equal(needsWebResearch("Calculate 19 * 23"), false);
+});
