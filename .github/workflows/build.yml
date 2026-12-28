@@ -12,10 +12,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Check backend JavaScript syntax
+      - name: Check and test backend
         run: |
           npm install
           npm run check
+          npm test
 
       - name: Set up Java 17
         uses: actions/setup-java@v5
