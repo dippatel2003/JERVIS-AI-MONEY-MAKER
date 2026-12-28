@@ -12,7 +12,18 @@ jobs:
   live-agent-test:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    env:
+      TASK_API_KEY: ${{ secrets.TASK_API_KEY }}
     steps:
+      - name: Check agent API secret availability
+        id: auth
+        run: |
+          if [ -n "${TASK_API_KEY:-}" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "TASK_API_KEY GitHub Actions secret is not configured; authenticated agent checks will be skipped."
+          fi
       - name: Check live backend health
         run: |
           set -euo pipefail
@@ -29,12 +40,14 @@ jobs:
           '
 
       - name: Run a harmless live AI calculation task
+        if: steps.auth.outputs.configured == 'true'
         run: |
           set -euo pipefail
           status=000
           for attempt in 1 2 3 4 5; do
             status=$(curl --silent --show-error --max-time 180 \
               -H "Content-Type: application/json" \
+              -H "Authorization: Bearer $TASK_API_KEY" \
               -d '{"task":"Use the calculate tool to calculate 19 * 23. Give the exact answer and briefly confirm the calculation tool result."}' \
               -w '%{http_code}' \
               https://jervis-ai-money-maker-1.onrender.com/agent/run \
@@ -65,12 +78,14 @@ jobs:
           '
 
       - name: Verify Gujarati language and tool use
+        if: steps.auth.outputs.configured == 'true'
         run: |
           set -euo pipefail
           status=000
           for attempt in 1 2 3 4 5; do
             status=$(curl --silent --show-error --max-time 180 \
               -H "Content-Type: application/json" \
+              -H "Authorization: Bearer $TASK_API_KEY" \
               -d '{"task":"ગુજરાતીમાં જવાબ આપો. calculate tool વાપરીને 19 * 23 ગણો અને જવાબ ગુજરાતીમાં સમજાવો."}' \
               -w '%{http_code}' \
               https://jervis-ai-money-maker-1.onrender.com/agent/run \
@@ -99,12 +114,14 @@ jobs:
           '
 
       - name: Verify Hindi language and tool use
+        if: steps.auth.outputs.configured == 'true'
         run: |
           set -euo pipefail
           status=000
           for attempt in 1 2 3 4 5; do
             status=$(curl --silent --show-error --max-time 180 \
               -H "Content-Type: application/json" \
+              -H "Authorization: Bearer $TASK_API_KEY" \
               -d '{"task":"हिंदी में जवाब दें। calculate tool का उपयोग करके 19 * 23 की गणना करें और परिणाम समझाएँ।"}' \
               -w '%{http_code}' \
               https://jervis-ai-money-maker-1.onrender.com/agent/run \
@@ -133,12 +150,14 @@ jobs:
           '
 
       - name: Verify grounded Google Search research
+        if: steps.auth.outputs.configured == 'true'
         run: |
           set -euo pipefail
           status=000
           for attempt in 1 2 3 4 5; do
             status=$(curl --silent --show-error --max-time 180 \
               -H "Content-Type: application/json" \
+              -H "Authorization: Bearer $TASK_API_KEY" \
               -d '{"task":"Research online the official Gemini API documentation for Google Search grounding. Summarize the tool setting and include source URLs."}' \
               -w '%{http_code}' \
               https://jervis-ai-money-maker-1.onrender.com/agent/run \

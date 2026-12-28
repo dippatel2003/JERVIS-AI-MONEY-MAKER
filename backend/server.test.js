@@ -160,6 +160,40 @@ test("unit conversion rejects incompatible dimensions", () => {
 });
 
 
+test("agent run rejects missing and invalid task API credentials", async () => {
+  const { app } = require("../backend/server");
+  const previousKey = process.env.TASK_API_KEY;
+  process.env.TASK_API_KEY = "unit-test-agent-key";
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const url = `http://127.0.0.1:${server.address().port}/agent/run`;
+    const missing = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task: "Calculate 19 * 23" })
+    });
+    assert.equal(missing.status, 401);
+    const invalid = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer wrong-key"
+      },
+      body: JSON.stringify({ task: "Calculate 19 * 23" })
+    });
+    assert.equal(invalid.status, 401);
+    assert.match((await invalid.json()).error, /invalid task api credentials/i);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (previousKey === undefined) delete process.env.TASK_API_KEY;
+    else process.env.TASK_API_KEY = previousKey;
+  }
+});
+
 test("HTTP API returns clear client errors for malformed and oversized JSON", async () => {
   const { app } = require("../backend/server");
   const server = app.listen(0, "127.0.0.1");
