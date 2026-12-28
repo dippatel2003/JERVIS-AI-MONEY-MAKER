@@ -132,6 +132,44 @@ jobs:
             console.log("Hindi response and calculation tool passed.");
           '
 
+      - name: Verify additional world languages
+        run: |
+          set -euo pipefail
+          status=000
+          for attempt in 1 2 3 4 5; do
+            status=$(curl --silent --show-error --max-time 180 \
+              -H "Content-Type: application/json" \
+              -d '{"task":"Reply with one short sentence in each of these languages, keeping each in its native script: Spanish, French, Portuguese, Arabic, Japanese, and Russian. Each sentence should say: Hello, I can help you."}' \
+              -w '%{http_code}' \
+              https://jervis-ai-money-maker-1.onrender.com/agent/run \
+              -o multilingual-result.json || echo 000)
+            if [ "$status" = "200" ]; then break; fi
+            if grep -q "Bad Gateway" multilingual-result.json 2>/dev/null || [ "$status" = "000" ]; then
+              echo "Render is temporarily unavailable; multilingual retry $attempt/5"
+              sleep 12
+            else
+              break
+            fi
+          done
+          echo "Multilingual agent HTTP status: $status"
+          cat multilingual-result.json
+          test "$status" = "200"
+          node -e '
+            const r = require("./multilingual-result.json");
+            const response = String(r.response || "");
+            const checks = {
+              latin: /[A-Za-zÀ-ž]/.test(response),
+              arabic: /[\u0600-\u06FF]/.test(response),
+              japanese: /[\u3040-\u30FF\u4E00-\u9FFF]/.test(response),
+              russian: /[\u0400-\u04FF]/.test(response)
+            };
+            if (r.success !== true || Object.values(checks).some(ok => !ok)) {
+              console.error("Multilingual language regression failed:", { response, checks, result: r });
+              process.exit(1);
+            }
+            console.log("Additional language response passed:", checks);
+          '
+
       - name: Verify grounded Google Search research
         run: |
           set -euo pipefail
