@@ -219,11 +219,29 @@ test("task store returns the existing task for a repeated idempotency key", asyn
     async end() {}
   };
   const store = createTaskStore({ pool });
-  const task = await store.enqueue("A repeated request", { idempotencyKey: "client-request-123" });
+  const task = await store.enqueue("Original task", { idempotencyKey: "client-request-123" });
   assert.equal(task.id, existingRow.id);
   assert.equal(task.task, "Original task");
   assert.equal(task.idempotencyKey, "client-request-123");
   assert.match(calls.find(call => call.sql.includes("INSERT INTO jervis_agent_tasks")).sql, /ON CONFLICT \(idempotency_key\)/);
+});
+
+test("task store rejects reusing an idempotency key for a different task", async () => {
+  const existingRow = fakeRow({ idempotency_key: "client-request-123", task: "Original task" });
+  const pool = {
+    async query(sql) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      if (sql.includes("INSERT INTO jervis_agent_tasks")) return { rows: [] };
+      if (sql.includes("WHERE idempotency_key = $1")) return { rows: [existingRow] };
+      return { rows: [] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  await assert.rejects(
+    () => store.enqueue("Different task", { idempotencyKey: "client-request-123" }),
+    /already associated with a different task/
+  );
 });
 
 test("task store rejects oversized or multiline idempotency keys", async () => {
