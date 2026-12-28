@@ -67,3 +67,40 @@ test("worker records execution failures for retry handling", async () => {
 test("worker rejects missing dependencies", () => {
   assert.throws(() => createTaskWorker({}), /persistent task store/i);
 });
+
+
+test("worker renews the lease while a long task is executing", async () => {
+  let claimed = false;
+  let renewals = 0;
+  let stopWorker;
+  const store = {
+    async claimNext() {
+      if (claimed) return null;
+      claimed = true;
+      return { id: "task-heartbeat", task: "Long task", attempts: 2 };
+    },
+    async extendLease(id, attempt, leaseSeconds) {
+      assert.equal(id, "task-heartbeat");
+      assert.equal(attempt, 2);
+      assert.equal(leaseSeconds, 60);
+      renewals += 1;
+      return true;
+    },
+    async complete() {
+      stopWorker();
+      return { id: "task-heartbeat", status: "succeeded" };
+    },
+    async fail() {}
+  };
+  const worker = createTaskWorker({
+    store,
+    leaseSeconds: 60,
+    heartbeatIntervalMs: 5,
+    pollIntervalMs: 1000,
+    execute: async () => new Promise(resolve => setTimeout(() => resolve({ ok: true }), 25)),
+    logger: { error() {}, warn() {} }
+  });
+  stopWorker = () => worker.stop();
+  await worker.start();
+  assert.ok(renewals >= 1, "expected at least one lease renewal during execution");
+});
