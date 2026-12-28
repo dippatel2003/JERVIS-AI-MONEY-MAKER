@@ -146,6 +146,21 @@ function createTaskStore(options = {}) {
     }
   }
 
+  async function extendLease(id, attempt, leaseSeconds = 120) {
+    await initialize();
+    if (!Number.isInteger(attempt) || attempt < 1) {
+      throw new Error("A valid task attempt number is required to renew a task lease.");
+    }
+    const lease = Math.min(900, Math.max(15, Number(leaseSeconds) || 120));
+    const updated = await pool.query(
+      `UPDATE jervis_agent_tasks
+       SET lease_until = NOW() + ($3::text || ' seconds')::interval, updated_at = NOW()
+       WHERE id = $1 AND status = 'running' AND attempts = $2 RETURNING id`,
+      [id, attempt, String(lease)]
+    );
+    return updated.rows.length > 0;
+  }
+
   async function complete(id, result, attempt) {
     await initialize();
     if (!Number.isInteger(attempt) || attempt < 1) {
@@ -185,7 +200,7 @@ function createTaskStore(options = {}) {
     if (pool && typeof pool.end === "function") await pool.end();
   }
 
-  return { initialize, enqueue, get, list, claimNext, complete, fail, close };
+  return { initialize, enqueue, get, list, claimNext, extendLease, complete, fail, close };
 }
 
 module.exports = { createTaskStore, publicTask, SCHEMA_SQL };
