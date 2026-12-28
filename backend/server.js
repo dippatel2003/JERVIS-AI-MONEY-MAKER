@@ -310,7 +310,7 @@ function evaluateTaskPolicy(args) {
   const prohibitedPattern = /\b(?:no ai|no artificial intelligence|human[- ]only|must be done manually|do not use ai|don't use ai|no bots?|no scripts?|captcha|fake reviews?|fake ratings?|fake likes?|multiple accounts?|referral spam|deposit required|paid subscription|identity verification video|voice recording required|photo submission required|video submission required)\b/i;
   const deniedPermissionPattern = /\b(?:not|never)\s+(?:expressly\s+)?(?:allowed|permitted|approved|authori[sz]ed)\b|\b(?:cannot|can't|must not|may not|should not)\s+(?:use|employ)\b.{0,80}\b(?:ai|automation|bots?|scripts?)\b|\b(?:ai|artificial intelligence|automation|bots?|scripts?)\b.{0,80}\b(?:prohibited|forbidden|not allowed|not permitted)\b/i;
   const hasExplicitPermission = permissionPattern.test(permissionEvidence) && !deniedPermissionPattern.test(permissionEvidence);
-  const hasProhibition = prohibitedPattern.test(instructions) || prohibitedPattern.test(permissionEvidence) || deniedPermissionPattern.test(permissionEvidence);
+  const hasProhibition = prohibitedPattern.test(instructions) || prohibitedPattern.test(permissionEvidence) || deniedPermissionPattern.test(instructions) || deniedPermissionPattern.test(permissionEvidence);
   const hasIndiaEvidence = /\b(?:india|indian|resident of india|based in india)\b/i.test(indiaEvidence);
   return {
     decision: hasProhibition ? "reject" : (hasExplicitPermission ? "candidate_only" : "reject_or_hold"),
@@ -337,7 +337,7 @@ function evaluateEarningOpportunity(args) {
   const permission = /(?:\b(?:allow(?:ed)?|permit(?:ted)?|may use|can use|authori[sz]ed|approved|expressly permitted)\b.{0,160}\b(?:ai|artificial intelligence|automation|automated tools?|bots?|scripts?|browser automation)\b|\b(?:ai|artificial intelligence|automation|automated tools?|bots?|scripts?|browser automation)\b.{0,160}\b(?:allow(?:ed)?|permit(?:ted)?|may use|can use|authori[sz]ed|approved|expressly permitted)\b)/i;
   const india = /\b(?:india|indian|resident of india|based in india|worldwide|global|all countries)\b/i;
   const deniedPermissionPattern = /\b(?:not|never)\s+(?:expressly\s+)?(?:allowed|permitted|approved|authori[sz]ed)\b|\b(?:cannot|can't|must not|may not|should not)\s+(?:use|employ)\b.{0,80}\b(?:ai|automation|bots?|scripts?)\b|\b(?:ai|artificial intelligence|automation|bots?|scripts?)\b.{0,80}\b(?:prohibited|forbidden|not allowed|not permitted)\b/i;
-  const hasForbidden = disallowed.test(taskInstructions) || disallowed.test(aiPermissionEvidence) || deniedPermissionPattern.test(aiPermissionEvidence);
+  const hasForbidden = disallowed.test(taskInstructions) || disallowed.test(aiPermissionEvidence) || deniedPermissionPattern.test(taskInstructions) || deniedPermissionPattern.test(aiPermissionEvidence);
   const hasAiPermission = permission.test(aiPermissionEvidence) && !deniedPermissionPattern.test(aiPermissionEvidence);
   const hasIndiaEvidence = india.test(indiaEligibilityEvidence);
   const hasPayoutEvidence = payoutEvidence.trim().length > 0;
