@@ -27,7 +27,7 @@ The agent can invoke:
 - `evaluate_task_policy` — conservatively screens supplied task instructions for explicit task-specific AI/automation permission and disallowed requirements; screening only, never submits work
 - `evaluate_earning_opportunity` — checks whether supplied evidence covers AI permission, India eligibility, payout and minimum withdrawal, and flags prohibited requirements; evidence-presence screening only
 
-The response includes a plan, final answer, and `toolsUsed` execution log.
+The response includes a plan, final answer, a `toolsUsed` execution log, and grounded research sources when web research is triggered. Requests mentioning current/latest information, online research, earning opportunities, competitors, market research, prices, or suppliers trigger a separate Google Search-grounded research pass before the agent plans and executes. The response exposes source titles, URLs, and search queries; if grounding fails, the response reports the failure rather than pretending a live search occurred.
 
 ## Configuration
 
@@ -55,7 +55,7 @@ The Android app can schedule recurring AI checks with WorkManager. Tasks repeat 
 
 ## Safety and current limits
 
-This version does not have direct Gmail inbox access, a server-side browser-control integration, broker, payment, messaging-send, or persistent background-job integrations. Browser opening and opt-in Android UI actions are available through confirmation-gated proposals with iterative result feedback. It does not send messages, submit forms, trade, purchase, or change accounts. Fully unattended operation is not implemented; it requires reliable background execution, durable task storage, authenticated service integrations, and explicit user confirmation for consequential actions.
+This version does not have direct Gmail inbox access, arbitrary server-side browser control, broker, payment, messaging-send, or durable server-side job-queue integrations. Grounded Google Search research is available inside the agent, but it is not general-purpose website clicking or account login. Browser opening and opt-in Android UI actions are available through confirmation-gated proposals with iterative result feedback. It does not send messages, submit forms, trade, purchase, or change accounts. Fully unattended operation is not implemented; it requires reliable background execution, durable task storage, authenticated service integrations, and explicit user confirmation for consequential actions.
 
 ## AI-permitted digital task screening
 
