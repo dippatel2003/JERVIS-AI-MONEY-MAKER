@@ -1,0 +1,67 @@
+function createTaskWorker(options = {}) {
+  const store = options.store;
+  const execute = options.execute;
+  const pollIntervalMs = Math.max(1000, Number(options.pollIntervalMs) || 5000);
+  const leaseSeconds = Math.min(900, Math.max(60, Number(options.leaseSeconds) || 900));
+  const logger = options.logger || console;
+  if (!store || typeof store.claimNext !== "function" ||
+      typeof store.complete !== "function" || typeof store.fail !== "function") {
+    throw new Error("A compatible persistent task store is required.");
+  }
+  if (typeof execute !== "function") throw new Error("A task execution function is required.");
+
+  let stopped = false;
+  let running = false;
+  let loopPromise = null;
+
+  const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+  async function loop() {
+    if (running) return;
+    running = true;
+    try {
+      while (!stopped) {
+        let task;
+        try {
+          task = await store.claimNext(leaseSeconds);
+        } catch (error) {
+          logger.error("JARVIS task claim failed:", error && error.message || error);
+          await wait(pollIntervalMs);
+          continue;
+        }
+        if (!task) {
+          await wait(pollIntervalMs);
+          continue;
+        }
+        try {
+          const result = await execute(task);
+          const saved = await store.complete(task.id, result);
+          if (!saved) logger.warn("JARVIS task completion was not recorded:", task.id);
+        } catch (error) {
+          const message = String(error && error.message || error || "Task execution failed.");
+          try {
+            await store.fail(task.id, message);
+          } catch (saveError) {
+            logger.error("JARVIS task failure could not be saved:", saveError && saveError.message || saveError);
+          }
+        }
+      }
+    } finally {
+      running = false;
+    }
+  }
+
+  function start() {
+    if (!loopPromise) loopPromise = loop();
+    return loopPromise;
+  }
+
+  async function stop() {
+    stopped = true;
+    if (loopPromise) await loopPromise;
+  }
+
+  return { start, stop, isRunning: () => running };
+}
+
+module.exports = { createTaskWorker };
