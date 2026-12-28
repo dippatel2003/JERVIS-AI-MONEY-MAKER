@@ -164,6 +164,9 @@ function createTaskStore(options = {}) {
     const updated = await pool.query(
       `UPDATE jervis_agent_tasks
        SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
+           scheduled_at = CASE WHEN attempts < max_attempts
+             THEN NOW() + (LEAST(300, 5 * POWER(2, GREATEST(0, attempts - 1)))::text || ' seconds')::interval
+             ELSE scheduled_at END,
            last_error = $2, lease_until = NULL, updated_at = NOW(),
            finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW() END
        WHERE id = $1 AND status = 'running' RETURNING *`,
