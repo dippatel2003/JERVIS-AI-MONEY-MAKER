@@ -409,30 +409,40 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
       tools: AGENT_TOOLS,
       generationConfig: { temperature: 0.2, maxOutputTokens: 4096 }
     });
-    const chat = model.startChat({ history: cleanHistory(req.body.history) });
-    const planResult = await chat.sendMessage(
-      "Make a concise execution plan for this task. Do not answer the task yet.\nTASK:\n" + task
-    );
+    // Use generateContent with explicit role/content messages. The legacy chat
+    // helper serializes function responses with role="function", which the
+    // current Gemini API rejects (it accepts only user/model roles).
+    const history = cleanHistory(req.body.history);
+    const planResult = await model.generateContent({
+      contents: [...history, {
+        role: "user",
+        parts: [{ text: "Make a concise execution plan for this task. Do not answer the task yet.\\nTASK:\\n" + task }]
+      }]
+    });
     const plan = planResult.response.text();
     if (!plan || !plan.trim()) {
       return res.status(502).json({ success: false, error: "Agent could not create a plan. Please retry." });
     }
 
-    let result = await chat.sendMessage(
-      "Now carry out the task using the plan. Invoke the available tools whenever useful, then provide the finished answer.\nTASK:\n" +
-      task + "\nPLAN:\n" + plan
-    );
+    const contents = [...history, planResult.response.candidates[0].content, {
+      role: "user",
+      parts: [{ text: "Now carry out the task using the plan. Invoke the available tools whenever useful, then provide the finished answer.\\nTASK:\\n" + task + "\\nPLAN:\\n" + plan }]
+    }];
+    let result = await model.generateContent({ contents, tools: AGENT_TOOLS });
     const toolLog = [];
     const pendingActions = [];
     for (let round = 0; round < 5; round++) {
       const calls = result.response.functionCalls ? (result.response.functionCalls() || []) : [];
       if (!calls.length) break;
-      const functionResponses = [];
+      // Preserve the model's function-call turn, then return tool results as a
+      // user message containing functionResponse parts (not role="function").
+      contents.push(result.response.candidates[0].content);
+      const responseParts = [];
       for (const call of calls) {
-        // Always return a function response for every requested call. Once the
+        // Always return a response for every requested call. Once the
         // execution budget is exhausted, reject remaining calls without running them.
         if (toolLog.length >= 5) {
-          functionResponses.push({
+          responseParts.push({
             functionResponse: {
               name: call.name,
               response: { error: "Safe tool-call limit reached; this action was not executed." }
@@ -446,15 +456,16 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
             pendingActions.push({ action: output.action, target: output.target, text: output.text, subject: output.subject });
           }
           toolLog.push({ tool: call.name, status: "success", output });
-          functionResponses.push({ functionResponse: { name: call.name, response: output } });
+          responseParts.push({ functionResponse: { name: call.name, response: output } });
         } catch (toolError) {
           const output = { error: toolError.message || "Tool failed." };
           toolLog.push({ tool: call.name, status: "error", output });
-          functionResponses.push({ functionResponse: { name: call.name, response: output } });
+          responseParts.push({ functionResponse: { name: call.name, response: output } });
         }
       }
-      if (!functionResponses.length) break;
-      result = await chat.sendMessage(functionResponses);
+      if (!responseParts.length) break;
+      contents.push({ role: "user", parts: responseParts });
+      result = await model.generateContent({ contents, tools: AGENT_TOOLS });
     }
     let response = "";
     try {
