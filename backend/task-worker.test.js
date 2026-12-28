@@ -1,0 +1,64 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createTaskWorker } = require("./task-worker");
+
+test("worker claims, executes and completes a persistent task", async () => {
+  const events = [];
+  let claimed = false;
+  let stopWorker;
+  const store = {
+    async claimNext() {
+      if (claimed) return null;
+      claimed = true;
+      return { id: "task-1", task: "Calculate 2 + 2" };
+    },
+    async complete(id, result) {
+      events.push(["complete", id, result.answer]);
+      stopWorker();
+      return { id, status: "succeeded" };
+    },
+    async fail(id, error) {
+      events.push(["fail", id, error]);
+    }
+  };
+  const worker = createTaskWorker({
+    store,
+    pollIntervalMs: 1000,
+    execute: async task => ({ answer: task.task === "Calculate 2 + 2" ? 4 : 0 }),
+    logger: { error() {}, warn() {} }
+  });
+  stopWorker = () => worker.stop();
+  const started = worker.start();
+  await started;
+  assert.deepEqual(events, [["complete", "task-1", 4]]);
+});
+
+test("worker records execution failures for retry handling", async () => {
+  const events = [];
+  let claimed = false;
+  let stopWorker;
+  const store = {
+    async claimNext() {
+      if (claimed) return null;
+      claimed = true;
+      return { id: "task-2", task: "Fail safely" };
+    },
+    async complete() { throw new Error("should not complete"); },
+    async fail(id, message) {
+      events.push([id, message]);
+      stopWorker();
+    }
+  };
+  const worker = createTaskWorker({
+    store,
+    execute: async () => { throw new Error("temporary provider error"); },
+    logger: { error() {}, warn() {} }
+  });
+  stopWorker = () => worker.stop();
+  await worker.start();
+  assert.deepEqual(events, [["task-2", "temporary provider error"]]);
+});
+
+test("worker rejects missing dependencies", () => {
+  assert.throws(() => createTaskWorker({}), /persistent task store/i);
+});
