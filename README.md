@@ -27,7 +27,7 @@ The agent can invoke:
 - `evaluate_task_policy` — conservatively screens supplied task instructions for explicit task-specific AI/automation permission and disallowed requirements; screening only, never submits work
 - `evaluate_earning_opportunity` — checks whether supplied evidence covers AI permission, India eligibility, payout and minimum withdrawal, and flags prohibited requirements; evidence-presence screening only
 
-The response includes a plan, final answer, a `toolsUsed` execution log, and grounded research sources when web research is triggered. Requests mentioning current/latest information, online research, earning opportunities, competitors, market research, prices, or suppliers trigger a separate Google Search-grounded research pass before the agent plans and executes. The response exposes source titles, URLs, and search queries; if grounding fails, the response reports the failure rather than pretending a live search occurred.
+The response includes a plan, final answer, a `toolsUsed` execution log, and grounded research sources when web research is triggered. Requests mentioning current/latest information, online research, earning opportunities, competitors, market research, prices, or suppliers trigger a separate Google Search-grounded research pass before the agent plans and executes. The response exposes source titles, URLs, and search queries; if Google Search grounding is blocked by provider quota, the response reports the failure and can propose an approval-gated Android browser search instead of pretending a live search occurred. Google Search grounding may require available Gemini API quota/billing; a configured API key alone does not guarantee search quota.
 
 ## Configuration
 
