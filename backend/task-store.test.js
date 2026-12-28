@@ -26,7 +26,7 @@ test("task store initializes schema once and persists queued tasks", async () =>
   const pool = {
     async query(sql, params) {
       calls.push({ sql, params });
-      if (sql.includes("INSERT INTO jervis_agent_tasks")) return { rows: [fakeRow({ task: params[1] })] };
+      if (sql.includes("INSERT INTO jervis_agent_tasks")) return { rows: [fakeRow({ task: params[1], max_attempts: params[3] })] };
       return { rows: [] };
     },
     async end() {}
@@ -40,7 +40,7 @@ test("task store initializes schema once and persists queued tasks", async () =>
   });
   assert.equal(calls.filter(call => call.sql === SCHEMA_SQL).length, 1);
   assert.equal(task.status, "queued");
-  assert.equal(task.maxAttempts, 3); // fake database row is returned unchanged
+  assert.equal(task.maxAttempts, 2);
   assert.equal(calls.at(-1).params[1], "Research official public documentation");
 });
 
