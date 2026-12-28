@@ -34,6 +34,20 @@ test("Gemini retry wrapper does not retry permanent client errors", async () => 
   assert.equal(attempts, 1);
 });
 
+test("Gemini daily quota exhaustion fails immediately without retrying", async () => {
+  const { generateContentWithRetry } = require("../backend/server");
+  let attempts = 0;
+  let waits = 0;
+  await assert.rejects(() => generateContentWithRetry(async () => {
+    attempts += 1;
+    const error = new Error("Quota exceeded for metric: generate_content_free_tier_requests, limit: 500, description: Generate content requests per day limit exceed");
+    error.status = 429;
+    throw error;
+  }, { maxAttempts: 4, wait: async () => { waits += 1; } }), /Quota exceeded/i);
+  assert.equal(attempts, 1);
+  assert.equal(waits, 0);
+});
+
 test("calculator handles arithmetic and precedence", () => {
   assert.equal(calculateExpression("(1250*18)/100"), 225);
   assert.equal(calculateExpression("2^3^2"), 512);

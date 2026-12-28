@@ -178,8 +178,14 @@ async function generateContentWithRetry(generate, options = {}) {
     } catch (error) {
       lastError = error;
       const status = Number(error && (error.status || error.statusCode || error.response && error.response.status));
+      const message = String(error && error.message || "");
+      // A provider's exhausted daily quota cannot recover by retrying in this process.
+      // Fail immediately instead of wasting requests and keeping the user waiting.
+      const dailyQuotaExhausted = status === 429 &&
+        /quota exceeded|requests per day|limit:\\s*\\d+.*per day|generate_content_free_tier_requests/i.test(message);
+      if (dailyQuotaExhausted) throw error;
       const retryable = [408, 429, 500, 502, 503, 504].includes(status) ||
-        /high demand|temporar(?:y|ily)|overloaded|rate.?limit|ECONNRESET|ETIMEDOUT/i.test(String(error && error.message || ""));
+        /high demand|temporar(?:y|ily)|overloaded|rate.?limit|ECONNRESET|ETIMEDOUT/i.test(message);
       if (!retryable || attempt === maxAttempts) throw error;
       const delayMs = status === 429
         ? Math.min(60000, 15000 * attempt)
@@ -262,12 +268,16 @@ async function generate(req, res, mode) {
   } catch (error) {
     console.error("Gemini request failed:", error && error.message ? error.message : error);
     const message = error && error.message ? error.message : "";
-    const status = /API_KEY_INVALID|invalid api key|permission denied|API key not valid/i.test(message) ? 401 : 502;
+    const invalidKey = /API_KEY_INVALID|invalid api key|permission denied|API key not valid/i.test(message);
+    const quotaExhausted = /quota exceeded|requests per day|generate_content_free_tier_requests/i.test(message);
+    const status = invalidKey ? 401 : quotaExhausted ? 429 : 502;
     return res.status(status).json({
       success: false,
-      error: status === 401
+      error: invalidKey
         ? "Gemini API key is invalid or does not have access. Check GEMINI_API_KEY in Render."
-        : "AI request failed. Check the Gemini API key, model availability, quota, and Render logs."
+        : quotaExhausted
+          ? "The Gemini daily request quota is exhausted. Wait for the provider quota to reset or configure another AI provider."
+          : "AI request failed. Check the Gemini API key, model availability, quota, and Render logs."
     });
   }
 }
