@@ -230,5 +230,5 @@ test("task store rejects oversized or multiline idempotency keys", async () => {
   const pool = { async query() { return { rows: [] }; }, async end() {} };
   const store = createTaskStore({ pool });
   await assert.rejects(() => store.enqueue("task", { idempotencyKey: "x".repeat(201) }), /idempotencyKey/);
-  await assert.rejects(() => store.enqueue("task", { idempotencyKey: "bad\\nkey" }), /idempotencyKey/);
+  await assert.rejects(() => store.enqueue("task", { idempotencyKey: "bad\nkey" }), /idempotencyKey/);
 });
