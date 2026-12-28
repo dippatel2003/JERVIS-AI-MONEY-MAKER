@@ -110,7 +110,7 @@ function needsWebResearch(task) {
   // Detect research intent in the main supported languages, not just English.
   // This only decides whether to attempt public-web research; it never grants
   // permission for account access or external actions.
-  return /\b(?:search (?:the )?(?:web|internet)|research (?:online|the web|the internet)|find (?:current|latest|online|real|genuine)|look up|latest information|current information|earning opportunities|online jobs|competitors|market research|compare prices|suppliers)\b|(?:વેબ પર શોધ|ઓનલાઇન શોધ|તાજી માહિતી|નવીનતમ માહિતી|કમાણીની તક|ઓનલાઇન નોકરી|માર્કેટ રિસર્ચ|સપ્લાયર|ભાવ સરખામણી|इंटरनेट पर खोज|ऑनलाइन खोज|ताज़ा जानकारी|नवीनतम जानकारी|कमाई के अवसर|ऑनलाइन नौकरी|बाज़ार अनुसंधान|सप्लायर|कीमत की तुलना)/i.test(value);
+  return /\b(?:search (?:the )?(?:web|internet)|research (?:online|the web|the internet)|find (?:current|latest|online|real|genuine)|look up|latest information|current information|earning opportunities|online jobs|competitors|market research|compare prices|suppliers)\b|(?:વેબ પર શોધ|ઓનલાઇન શોધ|ઓનલાઇન કામ|તાજી માહિતી|નવીનતમ માહિતી|કમાણીની તક|કમાણીના રસ્તા|ઓનલાઇન નોકરી|ઓનલાઇન નોકરીઓ|માર્કેટ રિસર્ચ|બિઝનેસ રિસર્ચ|સ્પર્ધકો|સપ્લાયર|સપ્લાયર્સ|ભાવ સરખામણી|ભાવ શોધ|इंटरनेट पर खोज|ऑनलाइन खोज|ऑनलाइन काम|ताज़ा जानकारी|नवीनतम जानकारी|कमाई के अवसर|कमाई के तरीके|ऑनलाइन नौकरी|ऑनलाइन नौकरियां|बाज़ार अनुसंधान|प्रतिस्पर्धी|सप्लायर|कीमत की तुलना|कीमत खोज)/i.test(value);
 }
 
 async function groundedWebResearch(task) {
