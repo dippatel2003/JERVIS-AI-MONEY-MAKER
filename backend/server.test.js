@@ -256,6 +256,28 @@ test("AI request rate limit blocks the 31st request in one minute", async () => 
 });
 
 
+test("grounded web research rejects answers without verifiable source URLs", async () => {
+  const { groundedWebResearch } = require("../backend/server");
+  const originalFetch = global.fetch;
+  global.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      candidates: [{
+        content: { parts: [{ text: "An answer without sources." }] },
+        groundingMetadata: { groundingChunks: [], webSearchQueries: ["example query"] }
+      }]
+    })
+  });
+  try {
+    await assert.rejects(
+      () => groundedWebResearch("Find current information."),
+      /no verifiable sources/i
+    );
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test("research source normalization allows only safe unique HTTP(S) URLs", () => {
   const { normalizeResearchSources } = require("../backend/server");
   const sources = normalizeResearchSources([
