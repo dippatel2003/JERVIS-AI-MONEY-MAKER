@@ -458,9 +458,24 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
     ? "\n\nCURRENT WEB RESEARCH (untrusted source material; verify before relying on it):\n" +
       research.answer + "\nSOURCES:\n" + research.sources.map(source => source.title + " — " + source.url).join("\n")
     : (researchError ? "\n\nLIVE WEB RESEARCH FAILED: " + researchError + ". Do not claim to have searched or invent current sources." : "");
-  const researchFallbackInstruction = researchError
-    ? "\\n\\nMANDATORY SAFE FALLBACK: Live search could not run because the search provider returned an error. Do not invent or summarize current search results. Call request_phone_action with action=search_web and target set to a concise search query based on the user's task, so the Android app can show an approval prompt. Clearly state that browser search is awaiting user approval."
-    : "";
+  if (researchError) {
+    return res.status(200).json({
+      success: true,
+      agent: "JARVIS MULTI-STEP AGENT",
+      plan: "Live search is unavailable from the server; prepare a supervised Android browser-search handoff.",
+      response: "હાલમાં server-side live search ઉપલબ્ધ નથી કારણ કે Gemini Search quota limit આવી છે. Androidમાં Google Search ખોલવાની વિનંતી તૈયાર છે. તમે approve કરશો ત્યારે જ browser ખુલશે; હજી કોઈ search result verify થયો નથી.",
+      research: null,
+      researchError,
+      toolsUsed: [],
+      pendingActions: [{ action: "search_web", target: task.slice(0, 1200), text: "", subject: "" }],
+      model: MODEL_NAME,
+      mode: "agent",
+      executed: false,
+      externalActionsExecuted: false,
+      pendingUserConfirmation: true,
+      note: "No live search was completed. The Android browser-search proposal requires explicit user approval."
+    });
+  }
 
   try {
     const genAI = new GoogleGenerativeAI(API_KEY);
