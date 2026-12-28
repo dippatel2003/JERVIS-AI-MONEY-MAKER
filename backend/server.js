@@ -592,6 +592,12 @@ app.use((error, _req, res, _next) => {
   if (error instanceof SyntaxError && "body" in error) {
     return res.status(400).json({ success: false, error: "Invalid JSON request body." });
   }
+  if (error && error.type === "entity.too.large") {
+    return res.status(413).json({ success: false, error: "Request body is too large. Maximum JSON body size is 1 MB." });
+  }
+  if (error && error.type === "encoding.unsupported") {
+    return res.status(415).json({ success: false, error: "Unsupported request encoding." });
+  }
   console.error("Unhandled server error:", error);
   return res.status(500).json({ success: false, error: "Unexpected server error." });
 });
