@@ -21,7 +21,7 @@ class MainActivity : Activity() {
     private lateinit var endpoint: EditText
     private lateinit var model: EditText
     private lateinit var key: EditText
-    private val prefs by lazy { getSharedPreferences("jarvis", MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences("nexora", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,7 +43,7 @@ class MainActivity : Activity() {
             }
         }
         val heading = TextView(this).apply {
-            text = "JARVIS MONEY AI"
+            text = "NEXORA AI"
             textSize = 24f; setTextColor(-1); gravity = Gravity.CENTER
         }
         endpoint = field("AI API URL (OpenAI-compatible)", prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions")!!)
@@ -110,7 +110,7 @@ class MainActivity : Activity() {
             val body = JSONObject().put("model", modelName)
                 .put("messages", org.json.JSONArray()
                     .put(JSONObject().put("role", "system").put("content",
-                        "You are JARVIS MONEY AI. Reply in Gujarati when possible. Help with lawful digital tasks. Never claim a task was completed unless verified. Ask for user approval before payments, account creation, submissions, or sharing personal data."))
+                        "You are NEXORA AI. Reply in Gujarati when possible. Help with lawful digital tasks. Never claim a task was completed unless verified. Ask for user approval before payments, account creation, submissions, or sharing personal data."))
                     .put(JSONObject().put("role", "user").put("content", prompt)))
                 .put("temperature", 0.4).toString()
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
