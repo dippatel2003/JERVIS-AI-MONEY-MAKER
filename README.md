@@ -1,4 +1,4 @@
-# JARVIS MONEY AI
+# NEXORA AI
 
 Multilingual AI assistant with a server-side Gemini backend and an Android client.
 
@@ -65,13 +65,13 @@ The Android app can schedule recurring AI checks with WorkManager. Tasks repeat 
 
 ## Safety and current limits
 
-JARVIS does not have direct Gmail inbox access, broker or payment account access, automatic messaging-send, trading, purchasing, or account-change capabilities. TinyFish is limited to public read-only browsing and extraction. Phone UI actions are proposals for the Android app and require explicit user approval. The persistent server-side queue can execute AI pipeline tasks, but a queued or running task is not proof of completion; clients must check the persisted status and result. Fully unattended control of a user's phone or sensitive accounts is not implemented.
+NEXORA does not have direct Gmail inbox access, broker or payment account access, automatic messaging-send, trading, purchasing, or account-change capabilities. TinyFish is limited to public read-only browsing and extraction. Phone UI actions are proposals for the Android app and require explicit user approval. The persistent server-side queue can execute AI pipeline tasks, but a queued or running task is not proof of completion; clients must check the persisted status and result. Fully unattended control of a user's phone or sensitive accounts is not implemented.
 
 ## AI-permitted digital task screening
 
-JARVIS can screen task instructions only when the user supplies the relevant text. A task is not considered eligible merely because a platform generally uses AI. The task-specific written instructions must explicitly permit the proposed AI/automation method. The screening tool flags common exclusions (human-only work, prohibited AI, CAPTCHA, fake engagement, multiple accounts, referral spam, deposits, paid subscriptions, and required identity/voice/photo/video submissions). India eligibility is reported as unknown unless evidence is supplied. The result is a conservative candidate screen, not independent legal or policy verification.
+NEXORA can screen task instructions only when the user supplies the relevant text. A task is not considered eligible merely because a platform generally uses AI. The task-specific written instructions must explicitly permit the proposed AI/automation method. The screening tool flags common exclusions (human-only work, prohibited AI, CAPTCHA, fake engagement, multiple accounts, referral spam, deposits, paid subscriptions, and required identity/voice/photo/video submissions). India eligibility is reported as unknown unless evidence is supplied. The result is a conservative candidate screen, not independent legal or policy verification.
 
-The earning-opportunity evaluator returns `candidate_for_human_review_only` only when all five evidence gates are present and no disallowed requirement is detected. This is not verification of authenticity or current availability. All other incomplete cases are held/rejected. No task is accepted or submitted. JARVIS does not create contributor accounts, accept tasks, submit work, contact platforms, spend money, or access banking/payment accounts.
+The earning-opportunity evaluator returns `candidate_for_human_review_only` only when all five evidence gates are present and no disallowed requirement is detected. This is not verification of authenticity or current availability. All other incomplete cases are held/rejected. No task is accepted or submitted. NEXORA does not create contributor accounts, accept tasks, submit work, contact platforms, spend money, or access banking/payment accounts.
 
 ## Persistent server-side task queue (preview)
 
