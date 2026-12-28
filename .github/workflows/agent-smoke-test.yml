@@ -104,7 +104,7 @@ jobs:
             const r = require("./hindi-result.json");
             const used = (r.toolsUsed || []).map(x => x.tool);
             if (r.success !== true || !String(r.response || "").includes("437") ||
-                !/[\\u0900-\\u097F]/.test(String(r.response || "")) ||
+                !/[\u0900-\u097F]/.test(String(r.response || "")) ||
                 !used.includes("calculate")) {
               console.error("Hindi language/tool regression failed:", r);
               process.exit(1);
