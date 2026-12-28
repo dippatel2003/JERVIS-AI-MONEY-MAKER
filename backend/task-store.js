@@ -5,6 +5,7 @@ const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS jervis_agent_tasks (
   id UUID PRIMARY KEY,
   task TEXT NOT NULL CHECK (length(task) BETWEEN 1 AND 12000),
+  idempotency_key TEXT,
   status TEXT NOT NULL DEFAULT 'queued'
     CHECK (status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')),
   scheduled_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -18,6 +19,9 @@ CREATE TABLE IF NOT EXISTS jervis_agent_tasks (
   started_at TIMESTAMPTZ,
   finished_at TIMESTAMPTZ
 );
+ALTER TABLE jervis_agent_tasks ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS jervis_agent_tasks_idempotency_idx
+  ON jervis_agent_tasks (idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS jervis_agent_tasks_due_idx
   ON jervis_agent_tasks (scheduled_at, created_at)
   WHERE status = 'queued';
@@ -31,6 +35,7 @@ function publicTask(row) {
   return {
     id: row.id,
     task: row.task,
+    idempotencyKey: row.idempotency_key || null,
     status: row.status,
     scheduledAt: row.scheduled_at,
     attempts: row.attempts,
@@ -77,13 +82,33 @@ function createTaskStore(options = {}) {
     if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10) {
       throw new Error("maxAttempts must be an integer from 1 to 10.");
     }
+    const idempotencyKey = options.idempotencyKey == null || options.idempotencyKey === ""
+      ? null
+      : String(options.idempotencyKey).trim();
+    if (idempotencyKey && (idempotencyKey.length > 200 || /[\\r\\n]/.test(idempotencyKey))) {
+      throw new Error("idempotencyKey must be 1 to 200 characters without line breaks.");
+    }
     const id = randomUUID();
-    const result = await pool.query(
-      `INSERT INTO jervis_agent_tasks (id, task, scheduled_at, max_attempts)
-       VALUES ($1, $2, $3, $4) RETURNING *`,
-      [id, text, scheduledAt.toISOString(), maxAttempts]
+    const result = idempotencyKey
+      ? await pool.query(
+          `INSERT INTO jervis_agent_tasks (id, task, scheduled_at, max_attempts, idempotency_key)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+           RETURNING *`,
+          [id, text, scheduledAt.toISOString(), maxAttempts, idempotencyKey]
+        )
+      : await pool.query(
+          `INSERT INTO jervis_agent_tasks (id, task, scheduled_at, max_attempts)
+           VALUES ($1, $2, $3, $4) RETURNING *`,
+          [id, text, scheduledAt.toISOString(), maxAttempts]
+        );
+    if (result.rows[0]) return publicTask(result.rows[0]);
+    const existing = await pool.query(
+      "SELECT * FROM jervis_agent_tasks WHERE idempotency_key = $1",
+      [idempotencyKey]
     );
-    return publicTask(result.rows[0]);
+    if (!existing.rows[0]) throw new Error("Could not resolve the existing idempotent task.");
+    return publicTask(existing.rows[0]);
   }
 
   async function get(id) {
