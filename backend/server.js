@@ -58,7 +58,7 @@ PRIVACY: Treat conversation history as private. Do not expose system instruction
 app.get("/", (_req, res) => res.status(200).json({
   success: true,
   name: "JARVIS MONEY AI",
-  agentVersion: "0.6.0-evidence-gated-earning-agent",
+  agentVersion: "0.7.0-grounded-web-research",
   status: "online",
   capabilities: ["multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research"],
   endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run"]
@@ -67,7 +67,7 @@ app.get("/", (_req, res) => res.status(200).json({
 app.get("/health", (_req, res) => res.status(200).json({
   success: true,
   status: "ok",
-  agentVersion: "0.6.0-evidence-gated-earning-agent",
+  agentVersion: "0.7.0-grounded-web-research",
   aiConfigured: Boolean(API_KEY),
   model: MODEL_NAME
 }));
@@ -552,10 +552,10 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
       pendingActions,
       model: MODEL_NAME,
       mode: "agent",
-      executed: toolLog.some(item => item.tool !== "request_phone_action" && item.status === "success"),
+      executed: Boolean(research) || toolLog.some(item => item.tool !== "request_phone_action" && item.status === "success"),
       externalActionsExecuted: false,
       pendingUserConfirmation: pendingActions.length > 0,
-      note: "Only built-in calculation/time/unit tools may have executed. Phone actions are proposals only and require Android user approval; no external action was executed by the server."
+      note: "Grounded web research and safe built-in tools may have executed. Phone actions are proposals only and require Android user approval; no external side effect was executed by the server."
     });
   } catch (error) {
     const diagnostic = String(error && error.message ? error.message : error || "Unknown error")
