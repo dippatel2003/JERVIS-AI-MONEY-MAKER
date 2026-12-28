@@ -183,7 +183,7 @@ function createTaskStore(options = {}) {
     const updated = await pool.query(
       `UPDATE jervis_agent_tasks
        SET lease_until = NOW() + ($3::text || ' seconds')::interval, updated_at = NOW()
-       WHERE id = $1 AND status = 'running' AND attempts = $2 RETURNING id`,
+       WHERE id = $1 AND status = 'running' AND attempts = $2 AND lease_until > NOW() RETURNING id`,
       [id, attempt, String(lease)]
     );
     return updated.rows.length > 0;
@@ -198,7 +198,7 @@ function createTaskStore(options = {}) {
       `UPDATE jervis_agent_tasks
        SET status = 'succeeded', result = $2::jsonb, last_error = NULL,
            lease_until = NULL, updated_at = NOW(), finished_at = NOW()
-       WHERE id = $1 AND status = 'running' AND attempts = $3 RETURNING *`,
+       WHERE id = $1 AND status = 'running' AND attempts = $3 AND lease_until > NOW() RETURNING *`,
       [id, JSON.stringify(result ?? null), attempt]
     );
     return publicTask(updated.rows[0]);
@@ -218,7 +218,7 @@ function createTaskStore(options = {}) {
              ELSE scheduled_at END,
            last_error = $2, lease_until = NULL, updated_at = NOW(),
            finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW() END
-       WHERE id = $1 AND status = 'running' AND attempts = $3 RETURNING *`,
+       WHERE id = $1 AND status = 'running' AND attempts = $3 AND lease_until > NOW() RETURNING *`,
       [id, message, attempt]
     );
     return publicTask(updated.rows[0]);
