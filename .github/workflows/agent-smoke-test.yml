@@ -206,3 +206,38 @@ jobs:
             if (grounded) console.log("Grounded research passed with", r.research.sources.length, "sources.");
             else console.log("Search quota unavailable; approval-gated Android browser fallback passed.");
           '
+
+      - name: Verify JARVIS TinyFish browser tool end to end
+        run: |
+          set -euo pipefail
+          status=000
+          for attempt in 1 2 3 4 5; do
+            status=$(curl --silent --show-error --max-time 660 \
+              -H "Content-Type: application/json" \
+              -d '{"task":"Use tinyfish_browser_automation to visit https://www.iana.org/domains/reserved. Read the page heading and one example reserved domain. This is a public read-only test; do not click links or change anything. Report the extracted heading and domain."}' \
+              -w '%{http_code}' \
+              https://jervis-ai-money-maker-1.onrender.com/agent/run \
+              -o tinyfish-result.json || echo 000)
+            if [ "$status" = "200" ]; then break; fi
+            if grep -q "Bad Gateway" tinyfish-result.json 2>/dev/null || [ "$status" = "000" ]; then
+              echo "Render is temporarily unavailable; TinyFish retry $attempt/5"
+              sleep 12
+            else
+              break
+            fi
+          done
+          echo "TinyFish agent HTTP status: $status"
+          cat tinyfish-result.json
+          test "$status" = "200"
+          node -e '
+            const r = require("./tinyfish-result.json");
+            const tool = (r.toolsUsed || []).find(x => x.tool === "tinyfish_browser_automation");
+            const serialized = JSON.stringify(tool || {});
+            if (r.success !== true || !tool || tool.status !== "success" ||
+                !serialized.includes("IANA-managed Reserved Domains") ||
+                !serialized.includes("example.com")) {
+              console.error("JARVIS TinyFish browser integration failed:", r);
+              process.exit(1);
+            }
+            console.log("JARVIS invoked TinyFish and received the expected live public-page extraction.");
+          '
