@@ -68,10 +68,15 @@ jobs:
           test "$status" = "200"
           node -e '
             const r = require("./research-result.json");
-            if (r.success !== true || !r.research || r.research.grounded !== true ||
-                !Array.isArray(r.research.sources) || r.research.sources.length < 1) {
-              console.error("Grounded web research did not return verified source metadata:", r);
+            const grounded = r.research && r.research.grounded === true &&
+              Array.isArray(r.research.sources) && r.research.sources.length > 0;
+            const safeFallback = Boolean(r.researchError) &&
+              Array.isArray(r.pendingActions) &&
+              r.pendingActions.some(action => action.action === "search_web");
+            if (r.success !== true || (!grounded && !safeFallback)) {
+              console.error("Research neither returned grounded sources nor an approval-gated browser fallback:", r);
               process.exit(1);
             }
-            console.log("Grounded research passed with", r.research.sources.length, "sources.");
+            if (grounded) console.log("Grounded research passed with", r.research.sources.length, "sources.");
+            else console.log("Search quota unavailable; approval-gated Android browser fallback passed.");
           '
