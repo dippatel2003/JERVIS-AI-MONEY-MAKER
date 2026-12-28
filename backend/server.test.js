@@ -85,3 +85,48 @@ test("web research intent is detected in Gujarati and Hindi", () => {
   assert.equal(needsWebResearch("ऑनलाइन काम और कमाई के तरीके बताओ"), true);
   assert.equal(needsWebResearch("Calculate 250 + 75"), false);
 });
+
+
+test("phone actions are proposals and require Android confirmation", () => {
+  const { runAgentTool } = require("../backend/server");
+  const proposal = runAgentTool("request_phone_action", {
+    action: "open_app",
+    target: "gmail"
+  });
+  assert.equal(proposal.pendingConfirmation, true);
+  assert.equal(proposal.action, "open_app");
+  assert.match(proposal.message, /user confirmation/i);
+});
+
+test("phone action rejects apps outside the allowlist", () => {
+  const { runAgentTool } = require("../backend/server");
+  assert.throws(
+    () => runAgentTool("request_phone_action", { action: "open_app", target: "banking-app" }),
+    /allowlist/i
+  );
+});
+
+test("phone action rejects unsafe URL schemes", () => {
+  const { runAgentTool } = require("../backend/server");
+  assert.throws(
+    () => runAgentTool("request_phone_action", { action: "open_url", target: "javascript:alert(1)" }),
+    /http\/https/i
+  );
+});
+
+test("phone action rejects invalid SMS recipients and empty messages", () => {
+  const { runAgentTool } = require("../backend/server");
+  assert.throws(
+    () => runAgentTool("request_phone_action", { action: "prepare_sms", target: "123", text: "" }),
+    /valid phone number/i
+  );
+});
+
+test("unit conversion rejects incompatible dimensions", () => {
+  const { runAgentTool } = require("../backend/server");
+  assert.throws(
+    () => runAgentTool("convert_units", { value: 2, from: "kg", to: "km" }),
+    /incompatible units/i
+  );
+  assert.equal(runAgentTool("convert_units", { value: 1, from: "km", to: "m" }).result, 1000);
+});
