@@ -80,6 +80,8 @@ test("web research intent is detected in Gujarati and Hindi", () => {
   const { needsWebResearch } = require("../backend/server");
   assert.equal(needsWebResearch("ગુજરાતમાં કમાણીની તક શોધી આપ"), true);
   assert.equal(needsWebResearch("વેબ પર શોધ કરીને તાજી માહિતી આપ"), true);
+  assert.equal(needsWebResearch("મને ઓનલાઇન કામ અને કમાણીના રસ્તા શોધી આપ"), true);
   assert.equal(needsWebResearch("भारत में ऑनलाइन नौकरी के अवसर खोजो"), true);
+  assert.equal(needsWebResearch("ऑनलाइन काम और कमाई के तरीके बताओ"), true);
   assert.equal(needsWebResearch("Calculate 250 + 75"), false);
 });
