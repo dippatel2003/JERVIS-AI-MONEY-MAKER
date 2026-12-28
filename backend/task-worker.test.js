@@ -104,3 +104,44 @@ test("worker renews the lease while a long task is executing", async () => {
   await worker.start();
   assert.ok(renewals >= 1, "expected at least one lease renewal during execution");
 });
+
+
+test("worker discards a result after the task lease is lost", async () => {
+  let claimed = false;
+  let stopWorker;
+  let completeCalls = 0;
+  let failCalls = 0;
+  const warnings = [];
+  const store = {
+    async claimNext() {
+      if (claimed) return null;
+      claimed = true;
+      return { id: "task-lease-lost", task: "Long task", attempts: 1 };
+    },
+    async extendLease() {
+      stopWorker();
+      return false;
+    },
+    async complete() {
+      completeCalls += 1;
+      return { id: "task-lease-lost", status: "succeeded" };
+    },
+    async fail() {
+      failCalls += 1;
+    }
+  };
+  const worker = createTaskWorker({
+    store,
+    leaseSeconds: 60,
+    heartbeatIntervalMs: 5,
+    pollIntervalMs: 1000,
+    execute: async () => new Promise(resolve => setTimeout(() => resolve({ sensitive: "stale result" }), 20)),
+    logger: { error() {}, warn(...args) { warnings.push(args.join(" ")); } }
+  });
+  stopWorker = () => worker.stop();
+  await worker.start();
+  assert.equal(completeCalls, 0, "a worker without the lease must not complete the task");
+  assert.equal(failCalls, 0, "a worker without the lease must not fail the task");
+  assert.ok(warnings.some(message => message.includes("no longer owns the lease")));
+  assert.ok(warnings.some(message => message.includes("result discarded")));
+});
