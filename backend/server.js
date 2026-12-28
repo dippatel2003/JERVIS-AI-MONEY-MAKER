@@ -155,7 +155,10 @@ async function generateContentWithRetry(generate, options = {}) {
       const retryable = [408, 429, 500, 502, 503, 504].includes(status) ||
         /high demand|temporar(?:y|ily)|overloaded|rate.?limit|ECONNRESET|ETIMEDOUT/i.test(String(error && error.message || ""));
       if (!retryable || attempt === maxAttempts) throw error;
-      const delayMs = status === 429\n        ? Math.min(60000, 15000 * attempt)\n        : Math.min(6000, 1000 * (2 ** (attempt - 1)));\n      await wait(delayMs);
+      const delayMs = status === 429
+        ? Math.min(60000, 15000 * attempt)
+        : Math.min(6000, 1000 * (2 ** (attempt - 1)));
+      await wait(delayMs);
     }
   }
   throw lastError;
