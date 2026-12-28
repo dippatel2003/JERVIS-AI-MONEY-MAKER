@@ -250,3 +250,23 @@ test("task store rejects oversized or multiline idempotency keys", async () => {
   await assert.rejects(() => store.enqueue("task", { idempotencyKey: "x".repeat(201) }), /idempotencyKey/);
   await assert.rejects(() => store.enqueue("task", { idempotencyKey: "bad\nkey" }), /idempotencyKey/);
 });
+
+
+test("expired task leases cannot be renewed, completed or failed", async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      calls.push({ sql, params });
+      return { rows: [] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const id = "c6ad2f31-79d6-4a68-8b63-6d01e7a36b32";
+  assert.equal(await store.extendLease(id, 1, 90), false);
+  assert.equal(await store.complete(id, { answer: 4 }, 1), null);
+  assert.equal(await store.fail(id, "late error", 1), null);
+  assert.equal(calls.length, 3);
+  for (const call of calls) assert.match(call.sql, /lease_until > NOW\(\)/);
+});
