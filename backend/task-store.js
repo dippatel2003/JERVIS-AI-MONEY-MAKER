@@ -122,7 +122,7 @@ function createTaskStore(options = {}) {
          WHERE (status = 'queued' AND scheduled_at <= NOW())
             OR (status = 'running' AND lease_until < NOW() AND attempts < max_attempts)
          ORDER BY scheduled_at ASC, created_at ASC
-         FOR UPDATE SKIP LOCKED LIMIT 1`
+         LIMIT 1 FOR UPDATE SKIP LOCKED`
       );
       if (!selected.rows.length) {
         await client.query("COMMIT");
