@@ -35,12 +35,12 @@ function createTaskWorker(options = {}) {
         }
         try {
           const result = await execute(task);
-          const saved = await store.complete(task.id, result);
+          const saved = await store.complete(task.id, result, task.attempts);
           if (!saved) logger.warn("JARVIS task completion was not recorded:", task.id);
         } catch (error) {
           const message = String(error && error.message || error || "Task execution failed.");
           try {
-            await store.fail(task.id, message);
+            await store.fail(task.id, message, task.attempts);
           } catch (saveError) {
             logger.error("JARVIS task failure could not be saved:", saveError && saveError.message || saveError);
           }
