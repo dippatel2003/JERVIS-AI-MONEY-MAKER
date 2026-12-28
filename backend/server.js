@@ -2,6 +2,7 @@ const express = require("express");
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const crypto = require("node:crypto");
 const { createTaskStore } = require("./task-store");
+const { createTaskWorker } = require("./task-worker");
 
 const app = express();
 app.disable("x-powered-by");
@@ -43,6 +44,7 @@ const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_HISTORY = 16;
 const MAX_TASK_LENGTH = 12000;
 let taskStoreInstance = null;
+let taskWorkerInstance = null;
 function getTaskStore() {
   if (!process.env.DATABASE_URL) return null;
   if (!taskStoreInstance) taskStoreInstance = createTaskStore();
@@ -81,7 +83,8 @@ app.get("/", (_req, res) => res.status(200).json({
   agentVersion: "0.8.0-task-queue-preview",
   status: "online",
   capabilities: ["durable-task-queue", "multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "approval-gated-browser-search-fallback"],
-  endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run", "/agent/tasks"]
+  endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run", "/agent/tasks"],
+  taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true"
 }));
 
 app.get("/health", (_req, res) => res.status(200).json({
@@ -90,7 +93,8 @@ app.get("/health", (_req, res) => res.status(200).json({
   agentVersion: "0.8.0-task-queue-preview",
   aiConfigured: Boolean(API_KEY),
   model: MODEL_NAME,
-  taskStoreConfigured: Boolean(process.env.DATABASE_URL && process.env.TASK_API_KEY)
+  taskStoreConfigured: Boolean(process.env.DATABASE_URL && process.env.TASK_API_KEY),
+  taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true" && Boolean(process.env.DATABASE_URL)
 }));
 
 function cleanHistory(value) {
@@ -723,6 +727,35 @@ app.use((error, _req, res, _next) => {
 if (require.main === module) {
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`JARVIS MONEY AI listening on port ${PORT}; model=${MODEL_NAME}; apiKeyConfigured=${Boolean(API_KEY)}`);
+    if (process.env.TASK_WORKER_ENABLED === "true" && process.env.DATABASE_URL) {
+      const store = getTaskStore();
+      store.initialize().then(() => {
+        taskWorkerInstance = createTaskWorker({
+          store,
+          leaseSeconds: 900,
+          pollIntervalMs: 5000,
+          execute: async task => {
+            const response = await fetch(`http://127.0.0.1:${PORT}/agent/run`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ task: task.task }),
+              signal: AbortSignal.timeout(840000)
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok || payload.success !== true) {
+              throw new Error(String(payload.error || `Agent returned HTTP ${response.status}`).slice(0, 500));
+            }
+            return payload;
+          }
+        });
+        taskWorkerInstance.start().catch(error => {
+          console.error("JARVIS task worker stopped:", error && error.message || error);
+        });
+        console.log("JARVIS persistent task worker enabled.");
+      }).catch(error => {
+        console.error("JARVIS task worker could not initialize:", error && error.message || error);
+      });
+    }
   });
 }
 
