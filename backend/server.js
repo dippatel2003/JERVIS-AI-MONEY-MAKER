@@ -204,7 +204,32 @@ function calculateExpression(input) {
   return Number(result.toPrecision(12));
 }
 
+function evaluateTaskPolicy(args) {
+  const instructions = String(args.taskInstructions || "").slice(0, 6000);
+  const permissionEvidence = String(args.permissionEvidence || "").slice(0, 2000);
+  const indiaEvidence = String(args.indiaEligibilityEvidence || "").slice(0, 1000);
+  const permissionPattern = /(?:\b(?:allow(?:ed)?|permit(?:ted)?|may use|can use|authori[sz]ed|approved)\b.{0,120}\b(?:ai|artificial intelligence|automation|automated tools?|bots?|scripts?|browser automation)\b|\b(?:ai|artificial intelligence|automation|automated tools?|bots?|scripts?|browser automation)\b.{0,120}\b(?:allow(?:ed)?|permit(?:ted)?|may use|can use|authori[sz]ed|approved)\b)/i;
+  const prohibitedPattern = /\b(?:no ai|no artificial intelligence|human[- ]only|must be done manually|do not use ai|don't use ai|no bots?|no scripts?|captcha|fake reviews?|fake ratings?|fake likes?|multiple accounts?|referral spam|deposit required|paid subscription|identity verification video|voice recording required|photo submission required|video submission required)\b/i;
+  const hasExplicitPermission = permissionPattern.test(permissionEvidence);
+  const hasProhibition = prohibitedPattern.test(instructions) || prohibitedPattern.test(permissionEvidence);
+  const hasIndiaEvidence = /\b(?:india|indian|resident of india|based in india)\b/i.test(indiaEvidence);
+  return {
+    decision: hasProhibition ? "reject" : (hasExplicitPermission ? "candidate_only" : "reject_or_hold"),
+    explicitAiAutomationPermissionFound: hasExplicitPermission,
+    prohibitedRequirementFound: hasProhibition,
+    indiaEligibility: hasIndiaEvidence ? "evidence_provided_not_independently_verified" : "unknown",
+    reason: hasProhibition
+      ? "A prohibited or human-only requirement appears in the supplied text."
+      : hasExplicitPermission
+        ? "An explicit AI/automation permission phrase appears in the supplied task-specific evidence. Verify the source and full terms before any work."
+        : "No clear task-specific written permission was found. Do not automate or accept this task.",
+    safeToSubmit: false,
+    note: "This is a screening aid, not legal verification. It never accepts, performs, or submits a task."
+  };
+}
+
 function runAgentTool(name, args) {
+  if (name === "evaluate_task_policy") return evaluateTaskPolicy(args);
   if (name === "calculate") {
     return { result: calculateExpression(args.expression), expression: args.expression };
   }
@@ -289,6 +314,19 @@ const AGENT_TOOLS = [{
       parameters: { type: "OBJECT", properties: {}, required: [] }
     },
     {
+      name: "evaluate_task_policy",
+      description: "Screen supplied task instructions and exact task-specific policy evidence for explicit written AI/automation permission and prohibited requirements. Conservative screening only; it does not verify sources or perform/submit work.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          taskInstructions: { type: "STRING", description: "Relevant full task instructions, including restrictions." },
+          permissionEvidence: { type: "STRING", description: "Exact quote from task-specific written instructions expressly allowing AI, bots, scripts, or browser automation." },
+          indiaEligibilityEvidence: { type: "STRING", description: "Exact text showing India eligibility, if available." }
+        },
+        required: ["taskInstructions", "permissionEvidence"]
+      }
+    },
+    {
       name: "convert_units",
       description: "Convert compatible length, mass, volume, or Celsius/Fahrenheit units.",
       parameters: {
@@ -314,7 +352,7 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
     const model = genAI.getGenerativeModel({
       model: MODEL_NAME,
       systemInstruction: SYSTEM_INSTRUCTION +
-        "\nYou are JARVIS, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. If the user clearly asks you to open an allowlisted app, open a URL, search the web, prepare an email draft, tap visible text, enter text, scroll, or go back on the phone, call request_phone_action to create a pending proposal. Never claim it has run until the Android app reports execution after user approval. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no browser, email, file-system, broker, payment, or messaging tool. You may propose only the limited phone actions exposed by request_phone_action; those proposals require explicit approval in the Android app. Never pretend the proposal is execution. For external side effects, prepare the content and request explicit confirmation.",
+        "\nYou are JARVIS, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. For online digital earning research, reject tasks requiring personal human performance, human-only judgment, voice/photo/video/identity submissions, CAPTCHA solving, fake reviews/ratings/likes, multiple accounts, referral spam, deposits, paid subscriptions, or bypassing eligibility/location/security controls. Never claim AI or automation is permitted unless exact task-specific written instructions explicitly say so. Use evaluate_task_policy to screen supplied policy text; a candidate result is not independent verification and must never be treated as permission to submit. Never create accounts, accept tasks, contact anyone, spend money, or access banking/payment accounts. Never promise income. If the user clearly asks you to open an allowlisted app, open a URL, search the web, prepare an email draft, tap visible text, enter text, scroll, or go back on the phone, call request_phone_action to create a pending proposal. Never claim it has run until the Android app reports execution after user approval. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no browser, email, file-system, broker, payment, or messaging tool. You may propose only the limited phone actions exposed by request_phone_action; those proposals require explicit approval in the Android app. Never pretend the proposal is execution. For external side effects, prepare the content and request explicit confirmation.",
       tools: AGENT_TOOLS,
       generationConfig: { temperature: 0.2, maxOutputTokens: 4096 }
     });
