@@ -492,7 +492,12 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
     }];
     let result = await model.generateContent({ contents, tools: AGENT_TOOLS });
     const toolLog = [];
-    const pendingActions = [];
+    // If provider search quota is unavailable, create a supervised Android
+    // browser-search proposal deterministically instead of relying on the model
+    // to remember the fallback. The Android user must approve it.
+    const pendingActions = researchError && needsWebResearch(task)
+      ? [{ action: "search_web", target: task.slice(0, 1200), text: "", subject: "" }]
+      : [];
     for (let round = 0; round < 5; round++) {
       const calls = result.response.functionCalls ? (result.response.functionCalls() || []) : [];
       if (!calls.length) break;
