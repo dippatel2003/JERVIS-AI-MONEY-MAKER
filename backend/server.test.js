@@ -170,3 +170,59 @@ test("HTTP API returns clear client errors for malformed and oversized JSON", as
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
+
+
+test("health endpoint reports service status without exposing secrets", async () => {
+  const { app } = require("../backend/server");
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/health`);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.success, true);
+    assert.equal(body.status, "ok");
+    assert.equal(typeof body.aiConfigured, "boolean");
+    assert.equal(Object.hasOwn(body, "apiKey"), false);
+    assert.equal(Object.hasOwn(body, "GEMINI_API_KEY"), false);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test("AI request rate limit blocks the 31st request in one minute", async () => {
+  const { app } = require("../backend/server");
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const url = `http://127.0.0.1:${server.address().port}/task`;
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Forwarded-For": "198.51.100.77"
+    };
+    for (let i = 0; i < 30; i++) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({})
+      });
+      assert.equal(response.status, 400);
+    }
+    const limited = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({})
+    });
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get("retry-after")) >= 1);
+    assert.match((await limited.json()).error, /too many ai requests/i);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
