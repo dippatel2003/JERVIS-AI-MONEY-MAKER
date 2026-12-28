@@ -7,6 +7,7 @@ The backend can persist task records in PostgreSQL when both `DATABASE_URL` and 
 - `DATABASE_URL`: PostgreSQL connection string. Use a managed PostgreSQL database or a database with durable storage.
 - `TASK_API_KEY`: a long, randomly generated secret used by task API clients. Keep it private.
 - `PGSSL`: optional; set to `disable` only for a trusted local database that does not use TLS.
+- `TASK_WORKER_ENABLED`: set to `true` to start the in-process worker. It stays off by default and only starts when `DATABASE_URL` is also configured.
 
 The task table is created automatically on first use. Do not expose the database URL or task API key to a browser or public client.
 
@@ -18,8 +19,8 @@ Send `Authorization: Bearer <TASK_API_KEY>` (or `x-task-api-key`).
 - `GET /agent/tasks?status=queued&limit=25` — list recent tasks.
 - `GET /agent/tasks/:id` — retrieve one task.
 
-The task store module also provides atomic `claimNext`, `complete`, and `fail` operations for a future worker. Claims use PostgreSQL row locking and expiring leases so concurrent workers cannot claim the same task. Failed work can be retried up to its configured attempt limit.
+The task store module provides atomic `claimNext`, `complete`, and `fail` operations. When `TASK_WORKER_ENABLED=true`, the backend starts one in-process worker that claims due tasks, calls the existing `/agent/run` pipeline, and persists the result. Claims use PostgreSQL row locking and expiring leases so concurrent workers cannot claim the same task. Failed work is retried up to its configured attempt limit with exponential backoff. If the process restarts while a task is running, its lease expires and another worker cycle can reclaim it.
 
 ## Important current limitation
 
-This change adds durable task records and queue primitives only. It does **not** yet run queued tasks automatically or resume AI execution after a restart. A separate worker/scheduler and a configured PostgreSQL database are still required. The live service remains unchanged until the branch is merged/deployed and the two environment variables are configured.
+The worker is opt-in and must be enabled with `TASK_WORKER_ENABLED=true`. It runs tasks using the existing multi-step AI pipeline; any phone actions remain proposals requiring Android approval. A durable PostgreSQL database is still required. The live service remains unchanged until the branch is merged/deployed and the environment variables are configured.
