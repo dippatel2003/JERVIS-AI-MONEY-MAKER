@@ -306,3 +306,26 @@ test("earning evaluator rejects negated AI permission evidence", () => {
   assert.equal(result.checks.disallowedRequirementFound, true);
   assert.equal(result.decision, "reject");
 });
+
+
+test("task policy rejects AI bans in task instructions even if permission evidence conflicts", () => {
+  const result = evaluateTaskPolicy({
+    taskInstructions: "AI tools are not allowed. Complete the task manually.",
+    permissionEvidence: "AI assistance is expressly permitted for this task."
+  });
+  assert.equal(result.explicitAiAutomationPermissionFound, true);
+  assert.equal(result.prohibitedRequirementFound, true);
+  assert.equal(result.decision, "reject");
+});
+
+test("earning evaluator rejects AI bans in task instructions despite positive permission evidence", () => {
+  const result = evaluateEarningOpportunity({
+    taskInstructions: "AI tools are not allowed. Complete the task manually.",
+    aiPermissionEvidence: "AI assistance is expressly permitted for this task.",
+    indiaEligibilityEvidence: "Applicants residing in India are eligible.",
+    payoutEvidence: "Payment is made weekly.",
+    withdrawalEvidence: "Minimum withdrawal is 10 USD."
+  });
+  assert.equal(result.checks.disallowedRequirementFound, true);
+  assert.equal(result.decision, "reject");
+});
