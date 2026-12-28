@@ -15,5 +15,7 @@ services:
         sync: false
       - key: TASK_API_KEY
         sync: false
+      - key: TINYFISH_API_KEY
+        sync: false
       - key: TASK_WORKER_ENABLED
         value: "true"
