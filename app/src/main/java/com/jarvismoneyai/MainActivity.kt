@@ -122,6 +122,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         actions.addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(actions)
         root.addView(planButton)
+        root.addView(Button(this).apply {
+            text = "🔎 AI-permitted online earning શોધો"
+            setOnClickListener {
+                taskInput.setText(
+                    "Find legitimate online digital task and website-based earning opportunities available to a contributor in India. Prioritize tasks whose exact current task-specific written terms explicitly permit AI assistance, bots, scripts, or browser automation. Reject human-only work, personal performance requirements, voice/photo/video/identity submissions, CAPTCHA, fake reviews/ratings/likes, multiple accounts, referral spam, deposits, paid subscriptions, and eligibility/security bypasses. Do not create accounts, accept tasks, submit work, contact anyone, spend money, or access bank/UPI. Use current public sources only; distinguish verified evidence from unknowns; never invent rates, payout methods, India eligibility, or AI permission. Start by opening a web search for these terms if browser navigation is available, then request screen reading only through the normal user-approval flow."
+                )
+                submitTask()
+            }
+        })
         val scheduleActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
