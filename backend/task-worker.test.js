@@ -12,6 +12,10 @@ test("worker claims, executes and completes a persistent task", async () => {
       claimed = true;
       return { id: "task-1", task: "Calculate 2 + 2" };
     },
+    async extendLease(id, attempt) {
+      events.push(["renew", id, attempt]);
+      return true;
+    },
     async complete(id, result) {
       events.push(["complete", id, result.answer]);
       stopWorker();
@@ -43,6 +47,7 @@ test("worker records execution failures for retry handling", async () => {
       claimed = true;
       return { id: "task-2", task: "Fail safely" };
     },
+    async extendLease() { return true; },
     async complete() { throw new Error("should not complete"); },
     async fail(id, message) {
       events.push([id, message]);
