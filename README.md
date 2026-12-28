@@ -33,7 +33,7 @@ The response includes a plan, final answer, and `toolsUsed` execution log.
 
 Set these environment variables in the hosting service:
 - `GEMINI_API_KEY` — required; keep it server-side and never put it in the Android app.
-- `GEMINI_MODEL` — optional; defaults to `gemini-2.5-flash`.
+- `GEMINI_MODEL` — optional; defaults to `gemini-3.5-flash-lite`.
 
 ## Android phone automation (opt-in)
 
