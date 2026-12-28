@@ -6,6 +6,34 @@ const {
   evaluateEarningOpportunity
 } = require("../backend/server");
 
+test("Gemini transient overloads are retried and recover", async () => {
+  const { generateContentWithRetry } = require("../backend/server");
+  let attempts = 0;
+  const result = await generateContentWithRetry(async () => {
+    attempts += 1;
+    if (attempts < 3) {
+      const error = new Error("model temporarily experiencing high demand");
+      error.status = 503;
+      throw error;
+    }
+    return { ok: true };
+  }, { maxAttempts: 3, wait: async () => {} });
+  assert.deepEqual(result, { ok: true });
+  assert.equal(attempts, 3);
+});
+
+test("Gemini retry wrapper does not retry permanent client errors", async () => {
+  const { generateContentWithRetry } = require("../backend/server");
+  let attempts = 0;
+  await assert.rejects(() => generateContentWithRetry(async () => {
+    attempts += 1;
+    const error = new Error("bad request");
+    error.status = 400;
+    throw error;
+  }, { maxAttempts: 4, wait: async () => {} }), /bad request/);
+  assert.equal(attempts, 1);
+});
+
 test("calculator handles arithmetic and precedence", () => {
   assert.equal(calculateExpression("(1250*18)/100"), 225);
   assert.equal(calculateExpression("2^3^2"), 512);
