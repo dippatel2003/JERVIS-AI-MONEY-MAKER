@@ -206,3 +206,40 @@ jobs:
             if (grounded) console.log("Grounded research passed with", r.research.sources.length, "sources.");
             else console.log("Search quota unavailable; approval-gated Android browser fallback passed.");
           '
+
+      - name: Verify a multi-step task uses multiple tools
+        run: |
+          set -euo pipefail
+          status=000
+          for attempt in 1 2 3 4 5; do
+            status=$(curl --silent --show-error --max-time 180 \
+              -H "Content-Type: application/json" \
+              -d '{"task":"Complete both steps: first use the calculate tool to compute 19 * 23; second use the convert_units tool to convert 1 km into m. Then clearly report both exact results."}' \
+              -w '%{http_code}' \
+              https://jervis-ai-money-maker-1.onrender.com/agent/run \
+              -o multistep-result.json || echo 000)
+            if [ "$status" = "200" ]; then break; fi
+            if grep -q "Bad Gateway" multistep-result.json 2>/dev/null || [ "$status" = "000" ]; then
+              echo "Render is temporarily unavailable; multi-step retry $attempt/5"
+              sleep 12
+            else
+              break
+            fi
+          done
+          echo "Multi-step agent HTTP status: $status"
+          cat multistep-result.json
+          test "$status" = "200"
+          node -e '
+            const r = require("./multistep-result.json");
+            const used = (r.toolsUsed || []).filter(x => x.status === "success").map(x => x.tool);
+            const response = String(r.response || "");
+            if (r.success !== true || !used.includes("calculate") ||
+                !used.includes("convert_units") || !response.includes("437") ||
+                !/1000/.test(response) || r.executionStatus !== "finished_response_received") {
+              console.error("Multi-step tool execution failed or returned a partial result:", {
+                used, response, executionStatus: r.executionStatus, result: r
+              });
+              process.exit(1);
+            }
+            console.log("Multi-step task passed. Tools:", used.join(", "));
+          '
