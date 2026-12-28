@@ -24,6 +24,7 @@ The agent can invoke:
 - `calculate` — safe arithmetic (+, -, *, /, %, ^, parentheses)
 - `get_current_time` — server UTC time
 - `convert_units` — supported length, mass, volume, and Celsius/Fahrenheit conversions
+- `evaluate_task_policy` — conservatively screens supplied task instructions for explicit task-specific AI/automation permission and disallowed requirements; screening only, never submits work
 
 The response includes a plan, final answer, and `toolsUsed` execution log.
 
@@ -54,3 +55,7 @@ The Android app can schedule recurring AI checks with WorkManager. Tasks repeat 
 ## Safety and current limits
 
 This version does not have direct Gmail inbox access, a server-side browser-control integration, broker, payment, messaging-send, or persistent background-job integrations. Browser opening and opt-in Android UI actions are available through confirmation-gated proposals with iterative result feedback. It does not send messages, submit forms, trade, purchase, or change accounts. Fully unattended operation is not implemented; it requires reliable background execution, durable task storage, authenticated service integrations, and explicit user confirmation for consequential actions.
+
+## AI-permitted digital task screening
+
+JARVIS can screen task instructions only when the user supplies the relevant text. A task is not considered eligible merely because a platform generally uses AI. The task-specific written instructions must explicitly permit the proposed AI/automation method. The screening tool flags common exclusions (human-only work, prohibited AI, CAPTCHA, fake engagement, multiple accounts, referral spam, deposits, paid subscriptions, and required identity/voice/photo/video submissions). India eligibility is reported as unknown unless evidence is supplied. The result is a conservative candidate screen, not independent legal or policy verification. JARVIS does not create contributor accounts, accept tasks, submit work, contact platforms, spend money, or access banking/payment accounts.
