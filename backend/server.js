@@ -503,7 +503,7 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
 
     const contents = [...history, planResult.response.candidates[0].content, {
       role: "user",
-      parts: [{ text: "Now carry out the task using the plan. Invoke the available tools whenever useful, then provide the finished answer.\\nTASK:\\n" + task + researchContext + researchFallbackInstruction + "\\nPLAN:\\n" + plan }]
+      parts: [{ text: "Now carry out the task using the plan. Invoke the available tools whenever useful, then provide the finished answer.\\nTASK:\\n" + task + researchContext + "\\nPLAN:\\n" + plan }]
     }];
     let result = await model.generateContent({ contents, tools: AGENT_TOOLS });
     const toolLog = [];
