@@ -114,6 +114,32 @@ function needsWebResearch(task) {
   return /\b(?:search (?:the )?(?:web|internet)|research (?:online|the web|the internet)|find (?:current|latest|online|real|genuine)|look up|latest information|current information|earning opportunities|online jobs|competitors|market research|compare prices|suppliers)\b|(?:વેબ પર શોધ|ઓનલાઇન શોધ|ઓનલાઇન કામ|તાજી માહિતી|નવીનતમ માહિતી|કમાણીની તક|કમાણીના રસ્તા|ઓનલાઇન નોકરી|ઓનલાઇન નોકરીઓ|માર્કેટ રિસર્ચ|બિઝનેસ રિસર્ચ|સ્પર્ધકો|સપ્લાયર|સપ્લાયર્સ|ભાવ સરખામણી|ભાવ શોધ|इंटरनेट पर खोज|ऑनलाइन खोज|ऑनलाइन काम|ताज़ा जानकारी|नवीनतम जानकारी|कमाई के अवसर|कमाई के तरीके|ऑनलाइन नौकरी|ऑनलाइन नौकरियां|बाज़ार अनुसंधान|प्रतिस्पर्धी|सप्लायर|कीमत की तुलना|कीमत खोज)/i.test(value);
 }
 
+function normalizeResearchSources(chunks) {
+  if (!Array.isArray(chunks)) return [];
+  const seen = new Set();
+  const sources = [];
+  for (const chunk of chunks) {
+    const web = chunk && chunk.web;
+    if (!web || typeof web.uri !== "string") continue;
+    let parsed;
+    try {
+      parsed = new URL(web.uri);
+    } catch (_error) {
+      continue;
+    }
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) continue;
+    const url = parsed.href;
+    if (seen.has(url)) continue;
+    seen.add(url);
+    sources.push({
+      title: String(web.title || url).slice(0, 300),
+      url
+    });
+    if (sources.length >= 20) break;
+  }
+  return sources;
+}
+
 async function groundedWebResearch(task) {
   const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
     encodeURIComponent(MODEL_NAME) + ":generateContent?key=" + encodeURIComponent(API_KEY);
@@ -147,10 +173,7 @@ async function groundedWebResearch(task) {
     : "";
   if (!answer) throw new Error("Web research returned no answer.");
   const metadata = candidate.groundingMetadata || {};
-  const sources = (metadata.groundingChunks || [])
-    .map(chunk => chunk.web)
-    .filter(web => web && web.uri)
-    .map(web => ({ title: String(web.title || web.uri).slice(0, 300), url: web.uri }));
+  const sources = normalizeResearchSources(metadata.groundingChunks);
   const searchQueries = Array.isArray(metadata.webSearchQueries) ? metadata.webSearchQueries : [];
   return { answer, sources, searchQueries, grounded: sources.length > 0 };
 }
@@ -608,4 +631,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, runAgentTool };
+module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, runAgentTool };
