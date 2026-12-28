@@ -106,7 +106,11 @@ function validateTask(req, res) {
 }
 
 function needsWebResearch(task) {
-  return /\b(?:search (?:the )?(?:web|internet)|research (?:online|the web|the internet)|find (?:current|latest|online|real|genuine)|look up|latest information|current information|earning opportunities|online jobs|competitors|market research|compare prices|suppliers)\b/i.test(String(task || ""));
+  const value = String(task || "");
+  // Detect research intent in the main supported languages, not just English.
+  // This only decides whether to attempt public-web research; it never grants
+  // permission for account access or external actions.
+  return /\b(?:search (?:the )?(?:web|internet)|research (?:online|the web|the internet)|find (?:current|latest|online|real|genuine)|look up|latest information|current information|earning opportunities|online jobs|competitors|market research|compare prices|suppliers)\b|(?:વેબ પર શોધ|ઓનલાઇન શોધ|તાજી માહિતી|નવીનતમ માહિતી|કમાણીની તક|ઓનલાઇન નોકરી|માર્કેટ રિસર્ચ|સપ્લાયર|ભાવ સરખામણી|इंटरनेट पर खोज|ऑनलाइन खोज|ताज़ा जानकारी|नवीनतम जानकारी|कमाई के अवसर|ऑनलाइन नौकरी|बाज़ार अनुसंधान|सप्लायर|कीमत की तुलना)/i.test(value);
 }
 
 async function groundedWebResearch(task) {
