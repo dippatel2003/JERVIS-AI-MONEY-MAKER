@@ -182,3 +182,22 @@ test("stale task attempts cannot overwrite a task reclaimed by a newer worker", 
   assert.equal(calls[0].params[2], 1);
   assert.equal(calls[1].params[2], 1);
 });
+
+
+test("task store renews only the current running attempt lease", async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      calls.push({ sql, params });
+      return { rows: [{ id: params[0] }] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const renewed = await store.extendLease("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", 2, 90);
+  assert.equal(renewed, true);
+  assert.match(calls[0].sql, /status = 'running' AND attempts = \$2/);
+  assert.equal(calls[0].params[1], 2);
+  assert.equal(calls[0].params[2], "90");
+});
