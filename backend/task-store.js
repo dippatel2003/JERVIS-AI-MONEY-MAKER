@@ -146,20 +146,26 @@ function createTaskStore(options = {}) {
     }
   }
 
-  async function complete(id, result) {
+  async function complete(id, result, attempt) {
     await initialize();
+    if (!Number.isInteger(attempt) || attempt < 1) {
+      throw new Error("A valid task attempt number is required to complete a claimed task.");
+    }
     const updated = await pool.query(
       `UPDATE jervis_agent_tasks
        SET status = 'succeeded', result = $2::jsonb, last_error = NULL,
            lease_until = NULL, updated_at = NOW(), finished_at = NOW()
-       WHERE id = $1 AND status = 'running' RETURNING *`,
-      [id, JSON.stringify(result ?? null)]
+       WHERE id = $1 AND status = 'running' AND attempts = $3 RETURNING *`,
+      [id, JSON.stringify(result ?? null), attempt]
     );
     return publicTask(updated.rows[0]);
   }
 
-  async function fail(id, error) {
+  async function fail(id, error, attempt) {
     await initialize();
+    if (!Number.isInteger(attempt) || attempt < 1) {
+      throw new Error("A valid task attempt number is required to fail a claimed task.");
+    }
     const message = String(error || "Task execution failed.").slice(0, 2000);
     const updated = await pool.query(
       `UPDATE jervis_agent_tasks
@@ -169,8 +175,8 @@ function createTaskStore(options = {}) {
              ELSE scheduled_at END,
            last_error = $2, lease_until = NULL, updated_at = NOW(),
            finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW() END
-       WHERE id = $1 AND status = 'running' RETURNING *`,
-      [id, message]
+       WHERE id = $1 AND status = 'running' AND attempts = $3 RETURNING *`,
+      [id, message, attempt]
     );
     return publicTask(updated.rows[0]);
   }
