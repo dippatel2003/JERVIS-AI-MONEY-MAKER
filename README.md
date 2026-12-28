@@ -6,11 +6,13 @@ Multilingual AI assistant with a server-side Gemini backend and an Android clien
 
 AI endpoints include a basic per-IP rate limit (30 requests per minute) to reduce accidental or abusive model usage.
 
-- `GET /` — service status and endpoint list
-- `GET /health` — health and AI-key configuration status
+- `GET /` — service status and capability list
+- `GET /health` — backend and integration configuration status
 - `POST /task` or `POST /chat` — standard AI conversation
 - `POST /agent/plan` — task plan only
 - `POST /agent/run` — multi-step agent run with safe built-in tools
+- `POST /agent/tasks` — authenticated persistent task creation
+- `GET /agent/tasks` and `GET /agent/tasks/:id` — authenticated task status and result retrieval
 
 ### Agent request
 
@@ -24,16 +26,24 @@ The agent can invoke:
 - `calculate` — safe arithmetic (+, -, *, /, %, ^, parentheses)
 - `get_current_time` — server UTC time
 - `convert_units` — supported length, mass, volume, and Celsius/Fahrenheit conversions
+- `tinyfish_browser_automation` — public, read-only website browsing and information extraction through TinyFish; no login, credential entry, purchases, payments, trading, message sending, form submission, account changes, or deletion
+- `request_phone_action` — creates an Android action proposal; the server does not execute phone actions
 - `evaluate_task_policy` — conservatively screens supplied task instructions for explicit task-specific AI/automation permission and disallowed requirements; screening only, never submits work
 - `evaluate_earning_opportunity` — checks whether supplied evidence covers AI permission, India eligibility, payout and minimum withdrawal, and flags prohibited requirements; evidence-presence screening only
 
 The response includes a plan, final answer, a `toolsUsed` execution log, and grounded research sources when web research is triggered. Requests mentioning current/latest information, online research, earning opportunities, competitors, market research, prices, or suppliers trigger a separate Google Search-grounded research pass before the agent plans and executes. The response exposes source titles, URLs, and search queries; if Google Search grounding is blocked by provider quota, the response reports the failure and can propose an approval-gated Android browser search instead of pretending a live search occurred. Google Search grounding may require available Gemini API quota/billing; a configured API key alone does not guarantee search quota.
+
+### TinyFish browser integration
+
+TinyFish is configured server-side with `TINYFISH_API_KEY`. The key must remain in the hosting environment and must never be placed in the Android client or exposed in API responses. The agent tool is restricted to public read-only browsing and extraction. The backend validates public HTTP/HTTPS targets and rejects local/private network destinations. A successful tool response reports the provider run ID, status, steps, result, and whether the goal was achieved. This integration is not an account-login or transaction automation feature.
 
 ## Configuration
 
 Set these environment variables in the hosting service:
 - `GEMINI_API_KEY` — required; keep it server-side and never put it in the Android app.
 - `GEMINI_MODEL` — optional; defaults to `gemini-3.5-flash-lite`.
+- `TINYFISH_API_KEY` — required only for TinyFish public read-only browser automation; keep it server-side.
+- `DATABASE_URL`, `TASK_API_KEY`, and `TASK_WORKER_ENABLED=true` — required to enable the authenticated persistent task queue and its in-process worker.
 
 ## Android phone automation (opt-in)
 
@@ -49,21 +59,22 @@ Supported proposals:
 
 The service can inspect visible UI text and interact with the current window while enabled. After an approved batch, the app sends the actual execution results back to the planner so it can propose the next small batch; each new batch requires another explicit approval. The app also includes a stop control that prevents the next action in an approved batch from starting. This is supervised multi-step automation, not unattended autonomy. Enable Accessibility only if you understand and accept Android's permission warning. Do not use it to automate sensitive account changes, purchases, payments, or trades.
 
-## Background scheduled tasks (v0.6.0)
+## Background scheduled tasks (Android)
 
 The Android app can schedule recurring AI checks with WorkManager. Tasks repeat at a user-selected interval (15 minutes to 7 days) when network is available and results are delivered as Android notifications. WorkManager persists schedules across app restarts and device reboots. This feature runs AI analysis in the background; phone UI actions returned by the backend remain approval-gated and are not executed by the background worker.
 
 ## Safety and current limits
 
-This version does not have direct Gmail inbox access, arbitrary server-side browser control, broker, payment, messaging-send, or durable server-side job-queue integrations. Grounded Google Search research is available inside the agent, but it is not general-purpose website clicking or account login. Browser opening and opt-in Android UI actions are available through confirmation-gated proposals with iterative result feedback. It does not send messages, submit forms, trade, purchase, or change accounts. Fully unattended operation is not implemented; it requires reliable background execution, durable task storage, authenticated service integrations, and explicit user confirmation for consequential actions.
+JARVIS does not have direct Gmail inbox access, broker or payment account access, automatic messaging-send, trading, purchasing, or account-change capabilities. TinyFish is limited to public read-only browsing and extraction. Phone UI actions are proposals for the Android app and require explicit user approval. The persistent server-side queue can execute AI pipeline tasks, but a queued or running task is not proof of completion; clients must check the persisted status and result. Fully unattended control of a user's phone or sensitive accounts is not implemented.
 
 ## AI-permitted digital task screening
 
 JARVIS can screen task instructions only when the user supplies the relevant text. A task is not considered eligible merely because a platform generally uses AI. The task-specific written instructions must explicitly permit the proposed AI/automation method. The screening tool flags common exclusions (human-only work, prohibited AI, CAPTCHA, fake engagement, multiple accounts, referral spam, deposits, paid subscriptions, and required identity/voice/photo/video submissions). India eligibility is reported as unknown unless evidence is supplied. The result is a conservative candidate screen, not independent legal or policy verification.
-The earning-opportunity evaluator returns `candidate_for_human_review_only` only when all five evidence gates are present and no disallowed requirement is detected. This is not verification of authenticity or current availability. All other incomplete cases are held/rejected. No task is accepted or submitted.
- JARVIS does not create contributor accounts, accept tasks, submit work, contact platforms, spend money, or access banking/payment accounts.
 
+The earning-opportunity evaluator returns `candidate_for_human_review_only` only when all five evidence gates are present and no disallowed requirement is detected. This is not verification of authenticity or current availability. All other incomplete cases are held/rejected. No task is accepted or submitted. JARVIS does not create contributor accounts, accept tasks, submit work, contact platforms, spend money, or access banking/payment accounts.
 
 ## Persistent server-side task queue (preview)
 
-The backend now includes an authenticated PostgreSQL task-record API. Configure `DATABASE_URL` and a strong `TASK_API_KEY` in the hosting environment to enable it. See [backend/TASK_QUEUE.md](backend/TASK_QUEUE.md) for setup and API details. The queue persists task records and includes an opt-in in-process worker (`TASK_WORKER_ENABLED=true`) that executes due tasks through the existing AI pipeline and resumes expired leases after restarts. Do not treat a saved/queued task as completed work; check its persisted status and result.
+The backend includes an authenticated PostgreSQL task-record API. Configure `DATABASE_URL` and a strong `TASK_API_KEY` in the hosting environment to enable it. See [backend/TASK_QUEUE.md](backend/TASK_QUEUE.md) for setup and API details. The opt-in in-process worker (`TASK_WORKER_ENABLED=true`) claims due tasks, executes them through the existing multi-step AI pipeline, persists results, and retries failed work according to the task attempt limit. Claims use PostgreSQL row locking and expiring leases. Keep the task API key private; do not expose it to a browser or public client.
+
+The deployed backend has been tested with a queued task that invoked TinyFish against a public example page and persisted a successful result. This verifies the backend-to-worker-to-TinyFish path for that read-only test case; it does not certify every website or every task type.
