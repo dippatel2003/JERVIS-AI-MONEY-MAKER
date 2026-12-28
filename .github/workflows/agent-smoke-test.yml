@@ -12,6 +12,8 @@ jobs:
   live-agent-test:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    env:
+      JERVIS_TASK_API_KEY: ${{ env.JERVIS_TASK_API_KEY }}
     steps:
       - name: Check live backend health
         run: |
@@ -243,7 +245,7 @@ jobs:
           '
 
       - name: Verify PostgreSQL queue and live worker end to end
-        if: ${{ secrets.JERVIS_TASK_API_KEY != '' }}
+        if: ${{ env.JERVIS_TASK_API_KEY != '' }}
         env:
           TASK_API_KEY: ${{ secrets.JERVIS_TASK_API_KEY }}
         run: |
@@ -284,6 +286,6 @@ jobs:
           exit 1
 
       - name: Explain skipped live queue test when credential is not configured
-        if: ${{ secrets.JERVIS_TASK_API_KEY == '' }}
+        if: ${{ env.JERVIS_TASK_API_KEY == '' }}
         run: |
           echo "Skipped protected live queue test: configure the repository Actions secret JERVIS_TASK_API_KEY with the existing Render TASK_API_KEY. Authentication remains enabled; no secret is printed."
