@@ -241,3 +241,49 @@ jobs:
             }
             console.log("JARVIS invoked TinyFish and received the expected live public-page extraction.");
           '
+
+      - name: Verify PostgreSQL queue and live worker end to end
+        if: ${{ secrets.JERVIS_TASK_API_KEY != '' }}
+        env:
+          TASK_API_KEY: ${{ secrets.JERVIS_TASK_API_KEY }}
+        run: |
+          set -euo pipefail
+          key="github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          body=$(jq -n --arg task "Return exactly JERVIS_QUEUE_SMOKE_OK and nothing else. This is a harmless queue-worker integration check." --arg key "$key" '{task:$task,idempotencyKey:$key,maxAttempts:2}')
+          status=$(curl --silent --show-error --max-time 30 \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $TASK_API_KEY" \
+            -H "Idempotency-Key: $key" \
+            -d "$body" -w '%{http_code}' \
+            https://jervis-ai-money-maker-1.onrender.com/agent/tasks \
+            -o queue-enqueue.json)
+          test "$status" = "201"
+          task_id=$(jq -er '.task.id' queue-enqueue.json)
+          echo "Queued task: $task_id"
+          for attempt in $(seq 1 36); do
+            status=$(curl --silent --show-error --max-time 20 \
+              -H "Authorization: Bearer $TASK_API_KEY" \
+              "https://jervis-ai-money-maker-1.onrender.com/agent/tasks/$task_id" \
+              -o queue-status.json -w '%{http_code}')
+            test "$status" = "200"
+            state=$(jq -r '.task.status' queue-status.json)
+            echo "Queue state ($attempt/36): $state"
+            if [ "$state" = "succeeded" ]; then
+              jq -e '.task.result.success == true and (.task.result.response | contains("JERVIS_QUEUE_SMOKE_OK"))' queue-status.json
+              echo "PostgreSQL enqueue -> live worker -> agent execution -> persisted result passed."
+              exit 0
+            fi
+            if [ "$state" = "failed" ]; then
+              cat queue-status.json
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for worker completion:"
+          cat queue-status.json
+          exit 1
+
+      - name: Explain skipped live queue test when credential is not configured
+        if: ${{ secrets.JERVIS_TASK_API_KEY == '' }}
+        run: |
+          echo "Skipped protected live queue test: configure the repository Actions secret JERVIS_TASK_API_KEY with the existing Render TASK_API_KEY. Authentication remains enabled; no secret is printed."
