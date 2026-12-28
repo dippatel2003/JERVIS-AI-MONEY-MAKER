@@ -88,6 +88,30 @@ jobs:
             console.log("Gujarati response and calculation tool passed.");
           '
 
+      - name: Verify Hindi language and tool use
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --max-time 180 \
+            -H "Content-Type: application/json" \
+            -d '{"task":"हिंदी में जवाब दें। calculate tool का उपयोग करके 19 * 23 की गणना करें और परिणाम समझाएँ।"}' \
+            -w '%{http_code}' \
+            https://jervis-ai-money-maker-1.onrender.com/agent/run \
+            -o hindi-result.json || echo 000)
+          echo "Hindi agent HTTP status: $status"
+          cat hindi-result.json
+          test "$status" = "200"
+          node -e '
+            const r = require("./hindi-result.json");
+            const used = (r.toolsUsed || []).map(x => x.tool);
+            if (r.success !== true || !String(r.response || "").includes("437") ||
+                !/[\\u0900-\\u097F]/.test(String(r.response || "")) ||
+                !used.includes("calculate")) {
+              console.error("Hindi language/tool regression failed:", r);
+              process.exit(1);
+            }
+            console.log("Hindi response and calculation tool passed.");
+          '
+
       - name: Verify grounded Google Search research
         run: |
           set -euo pipefail
