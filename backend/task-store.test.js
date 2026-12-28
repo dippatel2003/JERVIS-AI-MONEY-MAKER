@@ -65,3 +65,60 @@ test("public task projection does not expose database internals", () => {
   assert.equal(task.status, "queued");
   assert.equal(Object.hasOwn(task, "connectionString"), false);
 });
+
+
+test("task store schedules exponential retry after a failed attempt", async () => {
+  let updateSql = "";
+  let updateParams = [];
+  const pool = {
+    async query(sql, params) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      updateSql = sql;
+      updateParams = params;
+      return { rows: [fakeRow({
+        status: "queued",
+        attempts: 1,
+        max_attempts: 3,
+        last_error: "temporary provider error",
+        scheduled_at: new Date("2026-12-28T00:00:05Z")
+      })] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const task = await store.fail("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", "temporary provider error");
+  assert.match(updateSql, /WHEN attempts < max_attempts THEN 'queued' ELSE 'failed'/);
+  assert.match(updateSql, /POWER\(2, GREATEST\(0, attempts - 1\)\)/);
+  assert.equal(updateParams[0], "c6ad2f31-79d6-4a68-8b63-6d01e7a36b32");
+  assert.equal(updateParams[1], "temporary provider error");
+  assert.equal(task.status, "queued");
+  assert.equal(task.attempts, 1);
+  assert.equal(task.maxAttempts, 3);
+  assert.equal(task.lastError, "temporary provider error");
+});
+
+test("task store marks a task failed after its final allowed attempt", async () => {
+  let updateSql = "";
+  const pool = {
+    async query(sql) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      updateSql = sql;
+      return { rows: [fakeRow({
+        status: "failed",
+        attempts: 3,
+        max_attempts: 3,
+        last_error: "permanent provider error",
+        finished_at: new Date("2026-12-28T00:01:00Z")
+      })] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const task = await store.fail("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", "permanent provider error");
+  assert.match(updateSql, /WHEN attempts < max_attempts THEN 'queued' ELSE 'failed'/);
+  assert.match(updateSql, /finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW\(\) END/);
+  assert.equal(task.status, "failed");
+  assert.equal(task.attempts, 3);
+  assert.equal(task.maxAttempts, 3);
+  assert.equal(task.lastError, "permanent provider error");
+});
