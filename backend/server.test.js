@@ -226,3 +226,30 @@ test("AI request rate limit blocks the 31st request in one minute", async () => 
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
+
+
+test("research source normalization allows only safe unique HTTP(S) URLs", () => {
+  const { normalizeResearchSources } = require("../backend/server");
+  const sources = normalizeResearchSources([
+    { web: { title: "Official", uri: "https://example.com/policy" } },
+    { web: { title: "Duplicate", uri: "https://example.com/policy" } },
+    { web: { title: "Unsafe scheme", uri: "javascript:alert(1)" } },
+    { web: { title: "Credentials", uri: "https://user:pass@example.com/" } },
+    { web: { title: "Invalid", uri: "not a URL" } },
+    { web: { title: "HTTP allowed", uri: "http://example.org/info" } }
+  ]);
+  assert.deepEqual(sources, [
+    { title: "Official", url: "https://example.com/policy" },
+    { title: "HTTP allowed", url: "http://example.org/info" }
+  ]);
+});
+
+test("research source normalization caps output and title length", () => {
+  const { normalizeResearchSources } = require("../backend/server");
+  const chunks = Array.from({ length: 25 }, (_, i) => ({
+    web: { title: "T".repeat(400), uri: "https://example.com/" + i }
+  }));
+  const sources = normalizeResearchSources(chunks);
+  assert.equal(sources.length, 20);
+  assert.equal(sources[0].title.length, 300);
+});
