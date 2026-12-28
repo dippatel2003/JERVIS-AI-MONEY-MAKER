@@ -111,6 +111,12 @@ function createTaskStore(options = {}) {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      await client.query(
+        `UPDATE jervis_agent_tasks
+         SET status = 'failed', last_error = COALESCE(last_error, 'Worker lease expired after final attempt.'),
+             lease_until = NULL, updated_at = NOW(), finished_at = NOW()
+         WHERE status = 'running' AND lease_until < NOW() AND attempts >= max_attempts`
+      );
       const selected = await client.query(
         `SELECT id FROM jervis_agent_tasks
          WHERE (status = 'queued' AND scheduled_at <= NOW())
