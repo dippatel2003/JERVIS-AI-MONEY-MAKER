@@ -1,4 +1,4 @@
-name: JARVIS AI Automation
+name: NEXORA AI Automation
 
 on:
   workflow_dispatch:
@@ -21,7 +21,7 @@ jobs:
       - name: Install Dependencies
         run: npm install
 
-      - name: Run JARVIS
+      - name: Run NEXORA
         run: npm start
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
