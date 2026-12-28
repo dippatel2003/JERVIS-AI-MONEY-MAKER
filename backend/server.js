@@ -41,6 +41,7 @@ function aiRateLimit(req, res, next) {
 const PORT = Number(process.env.PORT || 10000);
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const TINYFISH_API_KEY = process.env.TINYFISH_API_KEY || "";
 const MAX_HISTORY = 16;
 const MAX_TASK_LENGTH = 12000;
 let taskStoreInstance = null;
@@ -82,7 +83,7 @@ app.get("/", (_req, res) => res.status(200).json({
   name: "JARVIS MONEY AI",
   agentVersion: "0.8.0-task-queue-preview",
   status: "online",
-  capabilities: ["durable-task-queue", "multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "approval-gated-browser-search-fallback"],
+  capabilities: ["durable-task-queue", "multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "tinyfish-browser-automation"],
   endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run", "/agent/tasks"],
   taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true"
 }));
@@ -92,6 +93,7 @@ app.get("/health", (_req, res) => res.status(200).json({
   status: "ok",
   agentVersion: "0.8.0-task-queue-preview",
   aiConfigured: Boolean(API_KEY),
+  tinyfishConfigured: Boolean(TINYFISH_API_KEY),
   model: MODEL_NAME,
   taskStoreConfigured: Boolean(process.env.DATABASE_URL && process.env.TASK_API_KEY),
   taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true" && Boolean(process.env.DATABASE_URL)
@@ -431,6 +433,50 @@ function evaluateEarningOpportunity(args) {
   };
 }
 
+async function runTinyFishAutomation(args) {
+  if (!TINYFISH_API_KEY) {
+    return { configured: false, error: "TinyFish is not configured on Render. Add TINYFISH_API_KEY in the Render environment to enable browser automation." };
+  }
+  const rawUrl = String(args.url || "").trim();
+  const goal = String(args.goal || "").trim().slice(0, 3000);
+  let parsed;
+  try { parsed = new URL(rawUrl); } catch (_error) { throw new Error("A valid public website URL is required."); }
+  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
+    throw new Error("Only public HTTP/HTTPS website URLs without embedded credentials are allowed.");
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const privateHost = host === "localhost" || host.endsWith(".localhost") || host === "::1" ||
+    host === "0.0.0.0" || host === "metadata.google.internal" ||
+    /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) ||
+    /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /^(fc|fd|fe80):/i.test(host);
+  if (privateHost || !goal) throw new Error(privateHost ? "Private or local network targets are not allowed." : "A clear browser automation goal is required.");
+  const body = { url: parsed.href, goal, browser_profile: args.browserProfile === "stealth" ? "stealth" : "lite", api_integration: "jervis-ai" };
+  const response = await fetch("https://agent.tinyfish.ai/v1/automation/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-Key": TINYFISH_API_KEY },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(600000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const providerError = payload && payload.error && (payload.error.message || payload.error.code)
+      ? String(payload.error.message || payload.error.code).slice(0, 350)
+      : "TinyFish browser automation request failed.";
+    throw new Error("TinyFish API error (" + response.status + "): " + providerError);
+  }
+  return {
+    configured: true,
+    runId: payload.run_id || null,
+    status: payload.status || "UNKNOWN",
+    steps: payload.num_of_steps ?? null,
+    result: payload.result ?? null,
+    error: payload.error ?? null,
+    goalAchieved: payload.status === "COMPLETED" && Boolean(payload.result) &&
+      !(payload.result && (payload.result.status === "failure" || payload.result.error))
+  };
+}
+
 function runAgentTool(name, args) {
   if (name === "evaluate_task_policy") return evaluateTaskPolicy(args);
   if (name === "evaluate_earning_opportunity") return evaluateEarningOpportunity(args);
@@ -496,6 +542,19 @@ const AGENT_TOOLS = [{
         type: "OBJECT",
         properties: { expression: { type: "STRING", description: "Arithmetic expression, for example (1250*18)/100" } },
         required: ["expression"]
+      }
+    },
+    {
+      name: "tinyfish_browser_automation",
+      description: "Use TinyFish to navigate a public website and perform read-only browsing or extract public information. Requires TINYFISH_API_KEY on the server. Never use for login, credential entry, purchases, payments, trading, sending messages, submitting forms, deleting data, or changing accounts. Provide a public URL and a specific goal.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          url: { type: "STRING", description: "Public website URL beginning with https:// or http://." },
+          goal: { type: "STRING", description: "Specific read-only browsing or public data extraction goal." },
+          browserProfile: { type: "STRING", enum: ["lite", "stealth"] }
+        },
+        required: ["url", "goal"]
       }
     },
     {
@@ -588,7 +647,7 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
     const model = genAI.getGenerativeModel({
       model: MODEL_NAME,
       systemInstruction: SYSTEM_INSTRUCTION +
-        "\nYou are JARVIS, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. For online digital earning research, reject tasks requiring personal human performance, human-only judgment, voice/photo/video/identity submissions, CAPTCHA solving, fake reviews/ratings/likes, multiple accounts, referral spam, deposits, paid subscriptions, or bypassing eligibility/location/security controls. Never claim AI or automation is permitted unless exact task-specific written instructions explicitly say so. Use evaluate_task_policy and evaluate_earning_opportunity to screen supplied task-specific policy, India eligibility, payout and withdrawal evidence; a candidate result is not independent verification and must never be treated as permission to submit. Never create accounts, accept tasks, contact anyone, spend money, or access banking/payment accounts. Never promise income. If the user clearly asks you to open an allowlisted app, open a URL, search the web, prepare an email draft, tap visible text, enter text, scroll, or go back on the phone, call request_phone_action to create a pending proposal. Never claim it has run until the Android app reports execution after user approval. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no browser, email, file-system, broker, payment, or messaging tool. You may propose only the limited phone actions exposed by request_phone_action; those proposals require explicit approval in the Android app. Never pretend the proposal is execution. For external side effects, prepare the content and request explicit confirmation.",
+        "\nYou are JARVIS, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. For online digital earning research, reject tasks requiring personal human performance, human-only judgment, voice/photo/video/identity submissions, CAPTCHA solving, fake reviews/ratings/likes, multiple accounts, referral spam, deposits, paid subscriptions, or bypassing eligibility/location/security controls. Never claim AI or automation is permitted unless exact task-specific written instructions explicitly say so. Use evaluate_task_policy and evaluate_earning_opportunity to screen supplied task-specific policy, India eligibility, payout and withdrawal evidence; a candidate result is not independent verification and must never be treated as permission to submit. Never create accounts, accept tasks, contact anyone, spend money, or access banking/payment accounts. Never promise income. If the user clearly asks you to open an allowlisted app, open a URL, search the web, prepare an email draft, tap visible text, enter text, scroll, or go back on the phone, call request_phone_action to create a pending proposal. Never claim it has run until the Android app reports execution after user approval. Use tinyfish_browser_automation only for public, read-only web browsing or extraction; never log in, submit, purchase, pay, trade, send messages, delete data, or change accounts. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no browser, email, file-system, broker, payment, or messaging tool. You may propose only the limited phone actions exposed by request_phone_action; those proposals require explicit approval in the Android app. Never pretend the proposal is execution. For external side effects, prepare the content and request explicit confirmation.",
       tools: AGENT_TOOLS,
       generationConfig: { temperature: 0.2, maxOutputTokens: 4096 }
     });
@@ -639,7 +698,9 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
           continue;
         }
         try {
-          const output = runAgentTool(call.name, call.args || {});
+          const output = call.name === "tinyfish_browser_automation"
+            ? await runTinyFishAutomation(call.args || {})
+            : runAgentTool(call.name, call.args || {});
           if (call.name === "request_phone_action" && output.pendingConfirmation) {
             pendingActions.push({ action: output.action, target: output.target, text: output.text, subject: output.subject });
           }
@@ -759,4 +820,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool };
+module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation };
