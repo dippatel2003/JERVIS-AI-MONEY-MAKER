@@ -199,7 +199,10 @@ async function groundedWebResearch(task) {
   const metadata = candidate.groundingMetadata || {};
   const sources = normalizeResearchSources(metadata.groundingChunks);
   const searchQueries = Array.isArray(metadata.webSearchQueries) ? metadata.webSearchQueries : [];
-  return { answer, sources, searchQueries, grounded: sources.length > 0 };
+  if (sources.length === 0) {
+    throw new Error("Google Search grounding returned no verifiable sources.");
+  }
+  return { answer, sources, searchQueries, grounded: true };
 }
 
 async function generate(req, res, mode) {
