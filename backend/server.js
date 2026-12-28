@@ -141,7 +141,7 @@ function normalizeResearchSources(chunks) {
 }
 
 async function generateContentWithRetry(generate, options = {}) {
-  const maxAttempts = Math.min(5, Math.max(1, Number(options.maxAttempts) || 3));
+  const maxAttempts = Math.min(5, Math.max(1, Number(options.maxAttempts) || 4));
   const wait = typeof options.wait === "function"
     ? options.wait
     : milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
@@ -155,7 +155,7 @@ async function generateContentWithRetry(generate, options = {}) {
       const retryable = [408, 429, 500, 502, 503, 504].includes(status) ||
         /high demand|temporar(?:y|ily)|overloaded|rate.?limit|ECONNRESET|ETIMEDOUT/i.test(String(error && error.message || ""));
       if (!retryable || attempt === maxAttempts) throw error;
-      await wait(Math.min(6000, 1000 * (2 ** (attempt - 1))));
+      const delayMs = status === 429\n        ? Math.min(60000, 15000 * attempt)\n        : Math.min(6000, 1000 * (2 ** (attempt - 1)));\n      await wait(delayMs);
     }
   }
   throw lastError;
