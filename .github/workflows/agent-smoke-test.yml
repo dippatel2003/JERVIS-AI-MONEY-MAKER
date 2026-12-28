@@ -53,3 +53,25 @@ jobs:
             }
             console.log("Agent task passed. Tools:", used.join(", "));
           '
+
+      - name: Verify grounded Google Search research
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --max-time 180 \
+            -H "Content-Type: application/json" \
+            -d '{"task":"Research online the official Gemini API documentation for Google Search grounding. Summarize the tool setting and include source URLs."}' \
+            -w '%{http_code}' \
+            https://jervis-ai-money-maker-1.onrender.com/agent/run \
+            -o research-result.json)
+          echo "Research HTTP status: $status"
+          cat research-result.json
+          test "$status" = "200"
+          node -e '
+            const r = require("./research-result.json");
+            if (r.success !== true || !r.research || r.research.grounded !== true ||
+                !Array.isArray(r.research.sources) || r.research.sources.length < 1) {
+              console.error("Grounded web research did not return verified source metadata:", r);
+              process.exit(1);
+            }
+            console.log("Grounded research passed with", r.research.sources.length, "sources.");
+          '
