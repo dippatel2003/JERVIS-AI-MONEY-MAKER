@@ -35,11 +35,18 @@ function createTaskWorker(options = {}) {
           continue;
         }
         let heartbeatStopped = false;
+        let heartbeatTimer = null;
+        let wakeHeartbeat = null;
         let leaseLost = false;
         const heartbeatIntervalMs = Math.max(1000, Math.floor(leaseSeconds * 1000 / 3));
         const heartbeat = (async () => {
           while (!heartbeatStopped) {
-            await wait(heartbeatIntervalMs);
+            await new Promise(resolve => {
+              wakeHeartbeat = resolve;
+              heartbeatTimer = setTimeout(resolve, heartbeatIntervalMs);
+            });
+            heartbeatTimer = null;
+            wakeHeartbeat = null;
             if (heartbeatStopped) break;
             try {
               const renewed = await store.extendLease(task.id, task.attempts, leaseSeconds);
@@ -67,6 +74,8 @@ function createTaskWorker(options = {}) {
           }
         } finally {
           heartbeatStopped = true;
+          if (heartbeatTimer) clearTimeout(heartbeatTimer);
+          if (wakeHeartbeat) wakeHeartbeat();
           await heartbeat;
         }
       }
