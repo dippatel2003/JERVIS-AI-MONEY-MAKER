@@ -228,8 +228,45 @@ function evaluateTaskPolicy(args) {
   };
 }
 
+function evaluateEarningOpportunity(args) {
+  const taskInstructions = String(args.taskInstructions || "").slice(0, 8000);
+  const aiPermissionEvidence = String(args.aiPermissionEvidence || "").slice(0, 3000);
+  const indiaEligibilityEvidence = String(args.indiaEligibilityEvidence || "").slice(0, 2000);
+  const payoutEvidence = String(args.payoutEvidence || "").slice(0, 2000);
+  const withdrawalEvidence = String(args.withdrawalEvidence || "").slice(0, 1000);
+  const disallowed = /\b(?:human[- ]only|must be done manually|personally perform|no ai|do not use ai|don't use ai|no bots?|no scripts?|captcha|fake reviews?|fake ratings?|fake likes?|multiple accounts?|referral spam|deposit required|paid subscription|identity verification (?:video|photo)|voice recording required|photo submission required|video submission required|bypass(?:ing)? (?:eligibility|location|security))\b/i;
+  const permission = /(?:\b(?:allow(?:ed)?|permit(?:ted)?|may use|can use|authori[sz]ed|approved|expressly permitted)\b.{0,160}\b(?:ai|artificial intelligence|automation|automated tools?|bots?|scripts?|browser automation)\b|\b(?:ai|artificial intelligence|automation|automated tools?|bots?|scripts?|browser automation)\b.{0,160}\b(?:allow(?:ed)?|permit(?:ted)?|may use|can use|authori[sz]ed|approved|expressly permitted)\b)/i;
+  const india = /\b(?:india|indian|resident of india|based in india|worldwide|global|all countries)\b/i;
+  const hasForbidden = disallowed.test(taskInstructions);
+  const hasAiPermission = permission.test(aiPermissionEvidence);
+  const hasIndiaEvidence = india.test(indiaEligibilityEvidence);
+  const hasPayoutEvidence = payoutEvidence.trim().length > 0;
+  const hasWithdrawalEvidence = withdrawalEvidence.trim().length > 0;
+  const missing = [];
+  if (!hasAiPermission) missing.push("No explicit task-specific AI/automation permission evidence.");
+  if (!hasIndiaEvidence) missing.push("India eligibility is unverified.");
+  if (!hasPayoutEvidence) missing.push("Payout method/rate evidence is missing.");
+  if (!hasWithdrawalEvidence) missing.push("Minimum withdrawal evidence is missing.");
+  if (hasForbidden) missing.push("A disallowed or human-only requirement appears in the task instructions.");
+  const eligibleForReview = hasAiPermission && hasIndiaEvidence && hasPayoutEvidence && hasWithdrawalEvidence && !hasForbidden;
+  return {
+    decision: hasForbidden ? "reject" : (eligibleForReview ? "candidate_for_human_review_only" : "insufficient_evidence_do_not_accept"),
+    checks: {
+      explicitTaskSpecificAiPermission: hasAiPermission,
+      indiaEligibilityEvidencePresent: hasIndiaEvidence,
+      payoutEvidencePresent: hasPayoutEvidence,
+      minimumWithdrawalEvidencePresent: hasWithdrawalEvidence,
+      disallowedRequirementFound: hasForbidden
+    },
+    missingOrWarnings: missing,
+    safeToAcceptOrSubmit: false,
+    note: "Evidence-presence screening only. It does not authenticate sources, confirm current availability, create accounts, accept tasks, perform work, or submit anything."
+  };
+}
+
 function runAgentTool(name, args) {
   if (name === "evaluate_task_policy") return evaluateTaskPolicy(args);
+  if (name === "evaluate_earning_opportunity") return evaluateEarningOpportunity(args);
   if (name === "calculate") {
     return { result: calculateExpression(args.expression), expression: args.expression };
   }
@@ -314,6 +351,21 @@ const AGENT_TOOLS = [{
       parameters: { type: "OBJECT", properties: {}, required: [] }
     },
     {
+      name: "evaluate_earning_opportunity",
+      description: "Conservatively screen a digital earning opportunity against explicit task-specific AI permission, India eligibility, payout and minimum withdrawal evidence, and disallowed human-only or unsafe requirements. Evidence-presence screening only; never accepts or submits work.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          taskInstructions: { type: "STRING", description: "Full relevant task instructions and restrictions." },
+          aiPermissionEvidence: { type: "STRING", description: "Exact task-specific written text explicitly allowing AI, bots, scripts, or browser automation." },
+          indiaEligibilityEvidence: { type: "STRING", description: "Exact current written text supporting India eligibility." },
+          payoutEvidence: { type: "STRING", description: "Exact current written payout method and rate evidence." },
+          withdrawalEvidence: { type: "STRING", description: "Exact current minimum withdrawal evidence." }
+        },
+        required: ["taskInstructions", "aiPermissionEvidence", "indiaEligibilityEvidence", "payoutEvidence", "withdrawalEvidence"]
+      }
+    },
+    {
       name: "evaluate_task_policy",
       description: "Screen supplied task instructions and exact task-specific policy evidence for explicit written AI/automation permission and prohibited requirements. Conservative screening only; it does not verify sources or perform/submit work.",
       parameters: {
@@ -352,7 +404,7 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
     const model = genAI.getGenerativeModel({
       model: MODEL_NAME,
       systemInstruction: SYSTEM_INSTRUCTION +
-        "\nYou are JARVIS, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. For online digital earning research, reject tasks requiring personal human performance, human-only judgment, voice/photo/video/identity submissions, CAPTCHA solving, fake reviews/ratings/likes, multiple accounts, referral spam, deposits, paid subscriptions, or bypassing eligibility/location/security controls. Never claim AI or automation is permitted unless exact task-specific written instructions explicitly say so. Use evaluate_task_policy to screen supplied policy text; a candidate result is not independent verification and must never be treated as permission to submit. Never create accounts, accept tasks, contact anyone, spend money, or access banking/payment accounts. Never promise income. If the user clearly asks you to open an allowlisted app, open a URL, search the web, prepare an email draft, tap visible text, enter text, scroll, or go back on the phone, call request_phone_action to create a pending proposal. Never claim it has run until the Android app reports execution after user approval. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no browser, email, file-system, broker, payment, or messaging tool. You may propose only the limited phone actions exposed by request_phone_action; those proposals require explicit approval in the Android app. Never pretend the proposal is execution. For external side effects, prepare the content and request explicit confirmation.",
+        "\nYou are JARVIS, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. For online digital earning research, reject tasks requiring personal human performance, human-only judgment, voice/photo/video/identity submissions, CAPTCHA solving, fake reviews/ratings/likes, multiple accounts, referral spam, deposits, paid subscriptions, or bypassing eligibility/location/security controls. Never claim AI or automation is permitted unless exact task-specific written instructions explicitly say so. Use evaluate_task_policy and evaluate_earning_opportunity to screen supplied task-specific policy, India eligibility, payout and withdrawal evidence; a candidate result is not independent verification and must never be treated as permission to submit. Never create accounts, accept tasks, contact anyone, spend money, or access banking/payment accounts. Never promise income. If the user clearly asks you to open an allowlisted app, open a URL, search the web, prepare an email draft, tap visible text, enter text, scroll, or go back on the phone, call request_phone_action to create a pending proposal. Never claim it has run until the Android app reports execution after user approval. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no browser, email, file-system, broker, payment, or messaging tool. You may propose only the limited phone actions exposed by request_phone_action; those proposals require explicit approval in the Android app. Never pretend the proposal is execution. For external side effects, prepare the content and request explicit confirmation.",
       tools: AGENT_TOOLS,
       generationConfig: { temperature: 0.2, maxOutputTokens: 4096 }
     });
