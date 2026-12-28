@@ -1,4 +1,4 @@
-name: JARVIS Live Agent Smoke Test
+name: NEXORA Live Agent Smoke Test
 # Automated production health and safe AI regression check
 
 on:
@@ -12,8 +12,6 @@ jobs:
   live-agent-test:
     runs-on: ubuntu-latest
     timeout-minutes: 8
-    env:
-      JERVIS_TASK_API_KEY: ${{ env.JERVIS_TASK_API_KEY }}
     steps:
       - name: Check live backend health
         run: |
