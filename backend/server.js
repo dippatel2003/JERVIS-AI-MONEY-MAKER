@@ -562,17 +562,20 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
       contents.push({ role: "user", parts: responseParts });
       result = await model.generateContent({ contents, tools: AGENT_TOOLS });
     }
+    // A sixth model response may still request tools after the five-round
+    // execution budget. Detect that state and return a truthful partial result
+    // instead of trying to read text from a function-call-only response.
+    const remainingCalls = result.response.functionCalls ? (result.response.functionCalls() || []) : [];
+    const roundLimitReached = remainingCalls.length > 0;
     let response = "";
     try {
       response = result.response.text() || "";
     } catch (textError) {
-      // A model may stop on a function-call candidate at the round limit.
-      // Return an honest partial result instead of crashing the whole request.
       response = "";
     }
     if (!response.trim()) {
-      if (toolLog.length >= 5) {
-        response = "I completed the safe actions within the tool limit. Further steps were not executed; please review the results and continue with a new instruction if needed.";
+      if (roundLimitReached || toolLog.length >= 5) {
+        response = "I reached the safe multi-step execution limit. The remaining requested steps were not executed. Review the completed tool results and continue with a new instruction to proceed.";
       } else {
         return res.status(502).json({ success: false, error: "Agent returned an empty result. Please retry." });
       }
@@ -582,6 +585,9 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
       agent: "JARVIS MULTI-STEP AGENT",
       plan,
       response,
+      executionStatus: roundLimitReached ? "partial_limit_reached" : "finished_response_received",
+      continuationRequired: roundLimitReached,
+      unexecutedToolCalls: remainingCalls.length,
       research: research ? { grounded: research.grounded, sources: research.sources, searchQueries: research.searchQueries } : null,
       researchError,
       toolsUsed: toolLog,
