@@ -62,9 +62,12 @@ function createTaskWorker(options = {}) {
         })();
         try {
           const result = await execute(task);
-          const saved = await store.complete(task.id, result, task.attempts);
-          if (!saved) logger.warn("JARVIS task completion was not recorded:", task.id);
-          if (leaseLost) logger.warn("JARVIS task finished after losing its lease:", task.id);
+          if (leaseLost) {
+            logger.warn("JARVIS task result discarded because this worker no longer owns the lease:", task.id);
+          } else {
+            const saved = await store.complete(task.id, result, task.attempts);
+            if (!saved) logger.warn("JARVIS task completion was not recorded:", task.id);
+          }
         } catch (error) {
           const message = String(error && error.message || error || "Task execution failed.");
           try {
