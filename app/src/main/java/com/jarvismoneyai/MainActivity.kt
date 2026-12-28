@@ -57,7 +57,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(Color.rgb(10, 17, 32))
         }
         val title = TextView(this).apply {
-            text = "JARVIS MONEY AI"
+            text = "NEXORA MONEY AI"
             textSize = 25f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -188,7 +188,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(webButton)
 
         root.addView(TextView(this).apply {
-            text = "JARVIS જવાબ"
+            text = "NEXORA જવાબ"
             textSize = 17f
             setTextColor(Color.rgb(125, 211, 252))
             setPadding(0, 12, 0, 6)
@@ -214,7 +214,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showScheduleDialog() {
         val promptInput = EditText(this).apply {
-            hint = "What should JARVIS monitor or analyze automatically?"
+            hint = "What should NEXORA monitor or analyze automatically?"
             minLines = 2
             setTextColor(Color.BLACK)
         }
@@ -232,7 +232,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         AlertDialog.Builder(this)
             .setTitle("Schedule recurring AI task")
-            .setMessage("JARVIS will run safe server-side monitoring or analysis in the background when network is available. Minimum interval: 15 minutes. Background runs do not open apps, read your screen, or control your phone. Phone actions can only run from the active app after your approval.")
+            .setMessage("NEXORA will run safe server-side monitoring or analysis in the background when network is available. Minimum interval: 15 minutes. Background runs do not open apps, read your screen, or control your phone. Phone actions can only run from the active app after your approval.")
             .setView(layout)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Schedule") { _, _ ->
@@ -261,7 +261,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
                     }
-                    showMessage("Scheduled task save થઈ ગયું. દર $interval મિનિટે network ઉપલબ્ધ હોય ત્યારે JARVIS ચલાવશે. પરિણામ notification માં આવશે.")
+                    showMessage("Scheduled task save થઈ ગયું. દર $interval મિનિટે network ઉપલબ્ધ હોય ત્યારે NEXORA ચલાવશે. પરિણામ notification માં આવશે.")
                 }
             }
             .show()
@@ -288,7 +288,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         sendButton.isEnabled = false
         voiceButton.isEnabled = false
         planButton.isEnabled = false
-        Toast.makeText(this, "JARVIS વિચારી રહ્યું છે...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "NEXORA વિચારી રહ્યું છે...", Toast.LENGTH_SHORT).show()
         thread {
             val answer = callBackend(prompt, if (planOnly) "/agent/plan" else "/agent/run")
             runOnUiThread {
@@ -390,12 +390,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "compose_email" -> "${index + 1}. Prepare email to: $target"
                 "prepare_whatsapp" -> "${index + 1}. Prepare WhatsApp message"
                 "prepare_sms" -> "${index + 1}. Prepare SMS to: $target"
-                "read_screen" -> "${index + 1}. Read visible screen and send text to JARVIS for analysis"
+                "read_screen" -> "${index + 1}. Read visible screen and send text to NEXORA for analysis"
                 else -> "${index + 1}. Unsupported action"
             }
         }.joinToString("\n")
         AlertDialog.Builder(this)
-            .setTitle("JARVIS phone action approval")
+            .setTitle("NEXORA phone action approval")
             .setMessage("આ actions હજી execute થયા નથી. તમે મંજૂરી આપશો તો જ ફોન પર ચાલશે:\n\n$summary")
             .setNegativeButton("Cancel") { _, _ -> pendingPhoneActions = JSONArray() }
             .setPositiveButton("Approve & Run") { _, _ ->
@@ -434,7 +434,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         transcript.append("\n\nPhone automation results:\n" + executionReport)
                         if (continuation.isNotBlank()) {
-                            transcript.append("\n\nJARVIS next-step reasoning:\n" + continuation)
+                            transcript.append("\n\nNEXORA next-step reasoning:\n" + continuation)
                             speak(continuation)
                             showPendingPhoneActions()
                         }
@@ -610,7 +610,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val display = StringBuilder()
                 for (i in 0 until history.length()) {
                     val item = history.getJSONObject(i)
-                    val label = if (item.optString("role") == "user") "તમે" else "JARVIS"
+                    val label = if (item.optString("role") == "user") "તમે" else "NEXORA"
                     display.append(label).append(":\n")
                         .append(item.optString("text")).append("\n\n")
                 }
@@ -623,7 +623,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val display = StringBuilder(transcript.text)
         if (display.isNotEmpty()) display.append("\n\n")
         display.append("તમે:\n").append(prompt)
-            .append("\n\nJARVIS:\n").append(answer)
+            .append("\n\nNEXORA:\n").append(answer)
         transcript.text = display.toString()
     }
 
