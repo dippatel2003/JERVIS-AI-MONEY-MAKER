@@ -285,7 +285,8 @@ app.post("/agent/tasks", aiRateLimit, requireTaskApiKey, async (req, res) => {
     if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured. Set DATABASE_URL." });
     const task = await store.enqueue(req.body && req.body.task, {
       scheduledAt: req.body && req.body.scheduledAt,
-      maxAttempts: req.body && req.body.maxAttempts
+      maxAttempts: req.body && req.body.maxAttempts,
+      idempotencyKey: req.get("idempotency-key") || (req.body && req.body.idempotencyKey)
     });
     return res.status(201).json({ success: true, task, executionStarted: false });
   } catch (error) {
