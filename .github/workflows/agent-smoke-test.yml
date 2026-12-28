@@ -11,6 +11,8 @@ on:
 jobs:
   live-agent-test:
     runs-on: ubuntu-latest
+    env:
+      TASK_API_KEY: ${{ secrets.JERVIS_TASK_API_KEY }}
     timeout-minutes: 8
     steps:
       - name: Check live backend health
@@ -207,7 +209,7 @@ jobs:
             else console.log("Search quota unavailable; approval-gated Android browser fallback passed.");
           '
 
-      - name: Verify JARVIS TinyFish browser tool end to end
+      - name: Verify NEXORA TinyFish browser tool end to end
         run: |
           set -euo pipefail
           status=000
@@ -236,20 +238,18 @@ jobs:
             if (r.success !== true || !tool || tool.status !== "success" ||
                 !serialized.includes("IANA-managed Reserved Domains") ||
                 !serialized.includes("example.com")) {
-              console.error("JARVIS TinyFish browser integration failed:", r);
+              console.error("NEXORA TinyFish browser integration failed:", r);
               process.exit(1);
             }
-            console.log("JARVIS invoked TinyFish and received the expected live public-page extraction.");
+            console.log("NEXORA invoked TinyFish and received the expected live public-page extraction.");
           '
 
       - name: Verify PostgreSQL queue and live worker end to end
-        if: ${{ env.JERVIS_TASK_API_KEY != '' }}
-        env:
-          TASK_API_KEY: ${{ secrets.JERVIS_TASK_API_KEY }}
+        if: ${{ env.TASK_API_KEY != '' }}
         run: |
           set -euo pipefail
           key="github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          body=$(jq -n --arg task "Return exactly JERVIS_QUEUE_SMOKE_OK and nothing else. This is a harmless queue-worker integration check." --arg key "$key" '{task:$task,idempotencyKey:$key,maxAttempts:2}')
+          body=$(jq -n --arg task "Return exactly NEXORA_QUEUE_SMOKE_OK and nothing else. This is a harmless queue-worker integration check." --arg key "$key" '{task:$task,idempotencyKey:$key,maxAttempts:2}')
           status=$(curl --silent --show-error --max-time 30 \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $TASK_API_KEY" \
@@ -269,7 +269,7 @@ jobs:
             state=$(jq -r '.task.status' queue-status.json)
             echo "Queue state ($attempt/36): $state"
             if [ "$state" = "succeeded" ]; then
-              jq -e '.task.result.success == true and (.task.result.response | contains("JERVIS_QUEUE_SMOKE_OK"))' queue-status.json
+              jq -e '.task.result.success == true and (.task.result.response | contains("NEXORA_QUEUE_SMOKE_OK"))' queue-status.json
               echo "PostgreSQL enqueue -> live worker -> agent execution -> persisted result passed."
               exit 0
             fi
@@ -284,6 +284,6 @@ jobs:
           exit 1
 
       - name: Explain skipped live queue test when credential is not configured
-        if: ${{ env.JERVIS_TASK_API_KEY == '' }}
+        if: ${{ env.TASK_API_KEY == '' }}
         run: |
           echo "Skipped protected live queue test: configure the repository Actions secret JERVIS_TASK_API_KEY with the existing Render TASK_API_KEY. Authentication remains enabled; no secret is printed."
