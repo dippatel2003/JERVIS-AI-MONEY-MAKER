@@ -50,7 +50,7 @@ function getTaskStore() {
 }
 function requireTaskApiKey(req, res, next) {
   const expected = process.env.TASK_API_KEY || "";
-  const supplied = String(req.get("authorization") || "").replace(/^Bearer\\s+/i, "") || String(req.get("x-task-api-key") || "");
+  const supplied = String(req.get("authorization") || "").replace(/^Bearer\s+/i, "") || String(req.get("x-task-api-key") || "");
   if (!expected) return res.status(503).json({ success: false, error: "Task API is not configured. Set TASK_API_KEY and DATABASE_URL." });
   const a = Buffer.from(supplied);
   const b = Buffer.from(expected);
@@ -87,9 +87,10 @@ app.get("/", (_req, res) => res.status(200).json({
 app.get("/health", (_req, res) => res.status(200).json({
   success: true,
   status: "ok",
-  agentVersion: "0.7.1-search-fallback",
+  agentVersion: "0.8.0-task-queue-preview",
   aiConfigured: Boolean(API_KEY),
-  model: MODEL_NAME
+  model: MODEL_NAME,
+  taskStoreConfigured: Boolean(process.env.DATABASE_URL && process.env.TASK_API_KEY)
 }));
 
 function cleanHistory(value) {
