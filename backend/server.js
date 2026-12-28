@@ -140,6 +140,27 @@ function normalizeResearchSources(chunks) {
   return sources;
 }
 
+async function generateContentWithRetry(generate, options = {}) {
+  const maxAttempts = Math.min(5, Math.max(1, Number(options.maxAttempts) || 3));
+  const wait = typeof options.wait === "function"
+    ? options.wait
+    : milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await generate();
+    } catch (error) {
+      lastError = error;
+      const status = Number(error && (error.status || error.statusCode || error.response && error.response.status));
+      const retryable = [408, 429, 500, 502, 503, 504].includes(status) ||
+        /high demand|temporar(?:y|ily)|overloaded|rate.?limit|ECONNRESET|ETIMEDOUT/i.test(String(error && error.message || ""));
+      if (!retryable || attempt === maxAttempts) throw error;
+      await wait(Math.min(6000, 1000 * (2 ** (attempt - 1))));
+    }
+  }
+  throw lastError;
+}
+
 async function groundedWebResearch(task) {
   const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
     encodeURIComponent(MODEL_NAME) + ":generateContent?key=" + encodeURIComponent(API_KEY);
@@ -503,7 +524,7 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
     // helper serializes function responses with role="function", which the
     // current Gemini API rejects (it accepts only user/model roles).
     const history = cleanHistory(req.body.history);
-    const planResult = await model.generateContent({
+    const planResult = await generateContentWithRetry(() => model.generateContent({
       contents: [...history, {
         role: "user",
         parts: [{ text: "Make a concise execution plan for this task. Do not answer the task yet.\\nTASK:\\n" + task + researchContext }]
@@ -518,7 +539,7 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
       role: "user",
       parts: [{ text: "Now carry out the task using the plan. Invoke the available tools whenever useful, then provide the finished answer.\\nTASK:\\n" + task + researchContext + "\\nPLAN:\\n" + plan }]
     }];
-    let result = await model.generateContent({ contents, tools: AGENT_TOOLS });
+    let result = await generateContentWithRetry(() => model.generateContent({ contents, tools: AGENT_TOOLS }));
     const toolLog = [];
     // If provider search quota is unavailable, create a supervised Android
     // browser-search proposal deterministically instead of relying on the model
@@ -560,7 +581,7 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
       }
       if (!responseParts.length) break;
       contents.push({ role: "user", parts: responseParts });
-      result = await model.generateContent({ contents, tools: AGENT_TOOLS });
+      result = await generateContentWithRetry(() => model.generateContent({ contents, tools: AGENT_TOOLS }));
     }
     // A sixth model response may still request tools after the five-round
     // execution budget. Detect that state and return a truthful partial result
@@ -637,4 +658,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, runAgentTool };
+module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool };
