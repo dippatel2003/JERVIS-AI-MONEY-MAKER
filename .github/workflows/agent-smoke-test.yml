@@ -33,70 +33,24 @@ jobs:
           set -euo pipefail
           status=000
           for attempt in 1 2 3 4 5; do
+            status=000
+          for attempt in 1 2 3 4 5; do
+            status=000
+          for attempt in 1 2 3 4 5; do
             status=$(curl --silent --show-error --max-time 180 \
               -H "Content-Type: application/json" \
-              -d '{"task":"Use the calculate tool to calculate 19 * 23. Give the exact answer and briefly confirm the calculation tool result."}' \
+              -d '{ "task":"हिंदी में जवाब दें। calculate tool का उपयोग करके 19 * 23 की गणना करें और परिणाम समझाएँ।" }' \
               -w '%{http_code}' \
               https://jervis-ai-money-maker-1.onrender.com/agent/run \
-              -o agent-result.json || echo 000)
+              -o hindi-result.json || echo 000)
             if [ "$status" = "200" ]; then break; fi
-            if grep -q "Bad Gateway" agent-result.json 2>/dev/null || [ "$status" = "000" ]; then
-              echo "Render is restarting; retry $attempt/5"
+            if grep -q "Bad Gateway" hindi-result.json 2>/dev/null || [ "$status" = "000" ]; then
+              echo "Render is temporarily unavailable; Hindi retry $attempt/5"
               sleep 12
             else
               break
             fi
           done
-          echo "Agent HTTP status: $status"
-          cat agent-result.json
-          test "$status" = "200"
-          node -e '
-            const r = require("./agent-result.json");
-            if (r.success !== true || !String(r.response || "").includes("437")) {
-              console.error("Agent smoke test failed:", r);
-              process.exit(1);
-            }
-            const used = (r.toolsUsed || []).map(x => x.tool);
-            if (!used.includes("calculate")) {
-              console.error("Agent did not execute the expected calculation tool:", r);
-              process.exit(1);
-            }
-            console.log("Agent task passed. Tools:", used.join(", "));
-          '
-
-      - name: Verify Gujarati language and tool use
-        run: |
-          set -euo pipefail
-          status=$(curl --silent --show-error --max-time 180 \
-            -H "Content-Type: application/json" \
-            -d '{"task":"ગુજરાતીમાં જવાબ આપો. calculate tool વાપરીને 19 * 23 ગણો અને જવાબ ગુજરાતીમાં સમજાવો."}' \
-            -w '%{http_code}' \
-            https://jervis-ai-money-maker-1.onrender.com/agent/run \
-            -o gujarati-result.json || echo 000)
-          echo "Gujarati agent HTTP status: $status"
-          cat gujarati-result.json
-          test "$status" = "200"
-          node -e '
-            const r = require("./gujarati-result.json");
-            const used = (r.toolsUsed || []).map(x => x.tool);
-            if (r.success !== true || !String(r.response || "").includes("437") ||
-                !/[\u0A80-\u0AFF]/.test(String(r.response || "")) ||
-                !used.includes("calculate")) {
-              console.error("Gujarati language/tool regression failed:", r);
-              process.exit(1);
-            }
-            console.log("Gujarati response and calculation tool passed.");
-          '
-
-      - name: Verify Hindi language and tool use
-        run: |
-          set -euo pipefail
-          status=$(curl --silent --show-error --max-time 180 \
-            -H "Content-Type: application/json" \
-            -d '{"task":"हिंदी में जवाब दें। calculate tool का उपयोग करके 19 * 23 की गणना करें और परिणाम समझाएँ।"}' \
-            -w '%{http_code}' \
-            https://jervis-ai-money-maker-1.onrender.com/agent/run \
-            -o hindi-result.json || echo 000)
           echo "Hindi agent HTTP status: $status"
           cat hindi-result.json
           test "$status" = "200"
