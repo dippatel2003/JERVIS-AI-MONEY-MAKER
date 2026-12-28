@@ -281,3 +281,28 @@ test("research source normalization caps output and title length", () => {
   assert.equal(sources.length, 20);
   assert.equal(sources[0].title.length, 300);
 });
+
+
+test("task policy rejects negated AI permission evidence", () => {
+  const { evaluateTaskPolicy } = require("../backend/server");
+  const result = evaluateTaskPolicy({
+    taskInstructions: "Complete the assigned task.",
+    permissionEvidence: "AI assistance is not permitted for this task."
+  });
+  assert.equal(result.explicitAiAutomationPermissionFound, false);
+  assert.equal(result.prohibitedRequirementFound, true);
+  assert.equal(result.decision, "reject");
+});
+
+test("earning evaluator rejects negated AI permission evidence", () => {
+  const result = evaluateEarningOpportunity({
+    taskInstructions: "Summarize public product manuals.",
+    aiPermissionEvidence: "AI tools are not allowed for this task.",
+    indiaEligibilityEvidence: "Applicants residing in India are eligible.",
+    payoutEvidence: "Payment is made weekly.",
+    withdrawalEvidence: "Minimum withdrawal is 10 USD."
+  });
+  assert.equal(result.checks.explicitTaskSpecificAiPermission, false);
+  assert.equal(result.checks.disallowedRequirementFound, true);
+  assert.equal(result.decision, "reject");
+});
