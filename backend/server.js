@@ -510,6 +510,10 @@ app.use((error, _req, res, _next) => {
   return res.status(500).json({ success: false, error: "Unexpected server error." });
 });
 
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`JARVIS MONEY AI listening on port ${PORT}; model=${MODEL_NAME}; apiKeyConfigured=${Boolean(API_KEY)}`);
-});
+if (require.main === module) {
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`JARVIS MONEY AI listening on port ${PORT}; model=${MODEL_NAME}; apiKeyConfigured=${Boolean(API_KEY)}`);
+  });
+}
+
+module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity };
