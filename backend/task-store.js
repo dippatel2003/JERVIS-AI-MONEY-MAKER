@@ -1,0 +1,185 @@
+const { Pool } = require("pg");
+const { randomUUID } = require("node:crypto");
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS jervis_agent_tasks (
+  id UUID PRIMARY KEY,
+  task TEXT NOT NULL CHECK (length(task) BETWEEN 1 AND 12000),
+  status TEXT NOT NULL DEFAULT 'queued'
+    CHECK (status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')),
+  scheduled_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  max_attempts INTEGER NOT NULL DEFAULT 3 CHECK (max_attempts BETWEEN 1 AND 10),
+  lease_until TIMESTAMPTZ,
+  result JSONB,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  started_at TIMESTAMPTZ,
+  finished_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS jervis_agent_tasks_due_idx
+  ON jervis_agent_tasks (scheduled_at, created_at)
+  WHERE status = 'queued';
+CREATE INDEX IF NOT EXISTS jervis_agent_tasks_lease_idx
+  ON jervis_agent_tasks (lease_until)
+  WHERE status = 'running';
+`;
+
+function publicTask(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    task: row.task,
+    status: row.status,
+    scheduledAt: row.scheduled_at,
+    attempts: row.attempts,
+    maxAttempts: row.max_attempts,
+    leaseUntil: row.lease_until,
+    result: row.result,
+    lastError: row.last_error,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at
+  };
+}
+
+function createTaskStore(options = {}) {
+  const pool = options.pool || new Pool({
+    connectionString: options.connectionString || process.env.DATABASE_URL,
+    ssl: options.ssl === undefined
+      ? (process.env.PGSSL === "disable" ? false : { rejectUnauthorized: false })
+      : options.ssl,
+    max: 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000
+  });
+  let initialized = false;
+  let initPromise = null;
+
+  async function initialize() {
+    if (initialized) return;
+    if (!initPromise) {
+      initPromise = pool.query(SCHEMA_SQL).then(() => { initialized = true; })
+        .catch(error => { initPromise = null; throw error; });
+    }
+    await initPromise;
+  }
+
+  async function enqueue(task, options = {}) {
+    await initialize();
+    const text = String(task || "").trim();
+    if (!text || text.length > 12000) throw new Error("Task must contain 1 to 12,000 characters.");
+    const scheduledAt = options.scheduledAt ? new Date(options.scheduledAt) : new Date();
+    if (!Number.isFinite(scheduledAt.getTime())) throw new Error("scheduledAt must be a valid date.");
+    const maxAttempts = Number(options.maxAttempts ?? 3);
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10) {
+      throw new Error("maxAttempts must be an integer from 1 to 10.");
+    }
+    const id = randomUUID();
+    const result = await pool.query(
+      `INSERT INTO jervis_agent_tasks (id, task, scheduled_at, max_attempts)
+       VALUES ($1, $2, $3, $4) RETURNING *`,
+      [id, text, scheduledAt.toISOString(), maxAttempts]
+    );
+    return publicTask(result.rows[0]);
+  }
+
+  async function get(id) {
+    await initialize();
+    const result = await pool.query("SELECT * FROM jervis_agent_tasks WHERE id = $1", [id]);
+    return publicTask(result.rows[0]);
+  }
+
+  async function list(options = {}) {
+    await initialize();
+    const limit = Math.min(100, Math.max(1, Number(options.limit) || 25));
+    const status = options.status ? String(options.status) : null;
+    const result = await pool.query(
+      `SELECT * FROM jervis_agent_tasks
+       WHERE ($1::text IS NULL OR status = $1)
+       ORDER BY created_at DESC LIMIT $2`,
+      [status, limit]
+    );
+    return result.rows.map(publicTask);
+  }
+
+  async function claimNext(leaseSeconds = 120) {
+    await initialize();
+    const lease = Math.min(900, Math.max(15, Number(leaseSeconds) || 120));
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `UPDATE jervis_agent_tasks
+         SET status = 'failed', last_error = COALESCE(last_error, 'Worker lease expired after final attempt.'),
+             lease_until = NULL, updated_at = NOW(), finished_at = NOW()
+         WHERE status = 'running' AND lease_until < NOW() AND attempts >= max_attempts`
+      );
+      const selected = await client.query(
+        `SELECT id FROM jervis_agent_tasks
+         WHERE (status = 'queued' AND scheduled_at <= NOW())
+            OR (status = 'running' AND lease_until < NOW() AND attempts < max_attempts)
+         ORDER BY scheduled_at ASC, created_at ASC
+         LIMIT 1 FOR UPDATE SKIP LOCKED`
+      );
+      if (!selected.rows.length) {
+        await client.query("COMMIT");
+        return null;
+      }
+      const updated = await client.query(
+        `UPDATE jervis_agent_tasks
+         SET status = 'running', attempts = attempts + 1,
+             lease_until = NOW() + ($2::text || ' seconds')::interval,
+             started_at = COALESCE(started_at, NOW()), updated_at = NOW()
+         WHERE id = $1 RETURNING *`,
+        [selected.rows[0].id, String(lease)]
+      );
+      await client.query("COMMIT");
+      return publicTask(updated.rows[0]);
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function complete(id, result) {
+    await initialize();
+    const updated = await pool.query(
+      `UPDATE jervis_agent_tasks
+       SET status = 'succeeded', result = $2::jsonb, last_error = NULL,
+           lease_until = NULL, updated_at = NOW(), finished_at = NOW()
+       WHERE id = $1 AND status = 'running' RETURNING *`,
+      [id, JSON.stringify(result ?? null)]
+    );
+    return publicTask(updated.rows[0]);
+  }
+
+  async function fail(id, error) {
+    await initialize();
+    const message = String(error || "Task execution failed.").slice(0, 2000);
+    const updated = await pool.query(
+      `UPDATE jervis_agent_tasks
+       SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
+           scheduled_at = CASE WHEN attempts < max_attempts
+             THEN NOW() + (LEAST(300, 5 * POWER(2, GREATEST(0, attempts - 1)))::text || ' seconds')::interval
+             ELSE scheduled_at END,
+           last_error = $2, lease_until = NULL, updated_at = NOW(),
+           finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW() END
+       WHERE id = $1 AND status = 'running' RETURNING *`,
+      [id, message]
+    );
+    return publicTask(updated.rows[0]);
+  }
+
+  async function close() {
+    if (pool && typeof pool.end === "function") await pool.end();
+  }
+
+  return { initialize, enqueue, get, list, claimNext, complete, fail, close };
+}
+
+module.exports = { createTaskStore, publicTask, SCHEMA_SQL };
