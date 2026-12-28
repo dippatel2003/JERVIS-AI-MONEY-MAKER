@@ -1,5 +1,7 @@
 const express = require("express");
 const { GoogleGenerativeAI } = require("@google/generative-ai");
+const crypto = require("node:crypto");
+const { createTaskStore } = require("./task-store");
 
 const app = express();
 app.disable("x-powered-by");
@@ -40,6 +42,23 @@ const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_HISTORY = 16;
 const MAX_TASK_LENGTH = 12000;
+let taskStoreInstance = null;
+function getTaskStore() {
+  if (!process.env.DATABASE_URL) return null;
+  if (!taskStoreInstance) taskStoreInstance = createTaskStore();
+  return taskStoreInstance;
+}
+function requireTaskApiKey(req, res, next) {
+  const expected = process.env.TASK_API_KEY || "";
+  const supplied = String(req.get("authorization") || "").replace(/^Bearer\\s+/i, "") || String(req.get("x-task-api-key") || "");
+  if (!expected) return res.status(503).json({ success: false, error: "Task API is not configured. Set TASK_API_KEY and DATABASE_URL." });
+  const a = Buffer.from(supplied);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ success: false, error: "Invalid task API credentials." });
+  }
+  next();
+}
 const SYSTEM_INSTRUCTION = `
 You are JARVIS MONEY AI, a careful digital-work assistant for an Indian user.
 LANGUAGE: Multilingual by default. Understand and respond in the same language the user uses, including Gujarati, English, Hindi, and other world languages. If the user mixes languages, respond naturally in the same mix. If the user explicitly requests a language, use that language. Preserve the requested script; do not transliterate unless asked. For translation requests, translate into the exact requested target language.
@@ -61,7 +80,7 @@ app.get("/", (_req, res) => res.status(200).json({
   name: "JARVIS MONEY AI",
   agentVersion: "0.7.1-search-fallback",
   status: "online",
-  capabilities: ["multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "approval-gated-browser-search-fallback"],
+  capabilities: ["durable-task-queue", "multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "approval-gated-browser-search-fallback"],
   endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run"]
 }));
 
@@ -248,7 +267,47 @@ async function generate(req, res, mode) {
 
 app.post("/task", aiRateLimit, (req, res) => generate(req, res, "chat"));
 app.post("/chat", aiRateLimit, (req, res) => generate(req, res, "chat"));
+
 app.post("/agent/plan", aiRateLimit, (req, res) => generate(req, res, "plan"));
+
+// Durable task records are stored in PostgreSQL. Execution is deliberately
+// separate: a queued record is not reported as completed until a worker runs it.
+app.post("/agent/tasks", requireTaskApiKey, async (req, res) => {
+  try {
+    const store = getTaskStore();
+    if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured. Set DATABASE_URL." });
+    const task = await store.enqueue(req.body && req.body.task, {
+      scheduledAt: req.body && req.body.scheduledAt,
+      maxAttempts: req.body && req.body.maxAttempts
+    });
+    return res.status(201).json({ success: true, task, executionStarted: false });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: String(error.message || "Could not save task.").slice(0, 300) });
+  }
+});
+app.get("/agent/tasks", requireTaskApiKey, async (req, res) => {
+  try {
+    const store = getTaskStore();
+    if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured. Set DATABASE_URL." });
+    const tasks = await store.list({ status: req.query.status, limit: req.query.limit });
+    return res.status(200).json({ success: true, tasks });
+  } catch (_error) {
+    return res.status(503).json({ success: false, error: "Could not read persistent tasks." });
+  }
+});
+app.get("/agent/tasks/:id", requireTaskApiKey, async (req, res) => {
+  try {
+    const store = getTaskStore();
+    if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured. Set DATABASE_URL." });
+    const task = await store.get(req.params.id);
+    return task
+      ? res.status(200).json({ success: true, task })
+      : res.status(404).json({ success: false, error: "Task not found." });
+  } catch (_error) {
+    return res.status(400).json({ success: false, error: "Invalid task ID or task lookup failed." });
+  }
+});
+
 
 
 // Safe, deterministic tools available to the agent. No shell, filesystem, trading,
