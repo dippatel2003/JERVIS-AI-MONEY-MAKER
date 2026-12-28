@@ -106,7 +106,7 @@ function validateTask(req, res) {
 }
 
 function needsWebResearch(task) {
-  return /\\b(?:search (?:the )?(?:web|internet)|research (?:online|the web|the internet)|find (?:current|latest|online|real|genuine)|look up|latest information|current information|earning opportunities|online jobs|competitors|market research|compare prices|suppliers)\\b/i.test(String(task || ""));
+  return /\b(?:search (?:the )?(?:web|internet)|research (?:online|the web|the internet)|find (?:current|latest|online|real|genuine)|look up|latest information|current information|earning opportunities|online jobs|competitors|market research|compare prices|suppliers)\b/i.test(String(task || ""));
 }
 
 async function groundedWebResearch(task) {
@@ -118,7 +118,7 @@ async function groundedWebResearch(task) {
     "For earning opportunities, do not infer that AI is permitted: identify task-specific written AI/automation rules when found. Report India eligibility, payout method, minimum withdrawal, fees, and warning signs only when supported by sources. Never promise income.",
     "Separate verified facts, source claims, and unknowns. Include dates where relevant. Do not invent URLs or sources.",
     "USER REQUEST: " + String(task || "").slice(0, MAX_TASK_LENGTH)
-  ].join("\\n");
+  ].join("\n");
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -138,7 +138,7 @@ async function groundedWebResearch(task) {
   }
   const candidate = payload.candidates && payload.candidates[0];
   const answer = candidate && candidate.content && Array.isArray(candidate.content.parts)
-    ? candidate.content.parts.map(part => part.text || "").join("\\n").trim()
+    ? candidate.content.parts.map(part => part.text || "").join("\n").trim()
     : "";
   if (!answer) throw new Error("Web research returned no answer.");
   const metadata = candidate.groundingMetadata || {};
