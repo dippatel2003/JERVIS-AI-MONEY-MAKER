@@ -37,7 +37,7 @@ function aiRateLimit(req, res, next) {
 
 const PORT = Number(process.env.PORT || 10000);
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_HISTORY = 16;
 const MAX_TASK_LENGTH = 12000;
 const SYSTEM_INSTRUCTION = `
