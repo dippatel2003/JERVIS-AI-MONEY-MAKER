@@ -602,4 +602,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch };
+module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, runAgentTool };
