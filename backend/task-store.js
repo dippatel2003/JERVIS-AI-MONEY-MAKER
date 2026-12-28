@@ -108,6 +108,9 @@ function createTaskStore(options = {}) {
       [idempotencyKey]
     );
     if (!existing.rows[0]) throw new Error("Could not resolve the existing idempotent task.");
+    if (existing.rows[0].task !== text) {
+      throw new Error("This idempotencyKey is already associated with a different task.");
+    }
     return publicTask(existing.rows[0]);
   }
 
