@@ -122,3 +122,41 @@ test("task store marks a task failed after its final allowed attempt", async () 
   assert.equal(task.maxAttempts, 3);
   assert.equal(task.lastError, "permanent provider error");
 });
+
+test("task store reclaims expired worker leases and terminally fails exhausted leases", async () => {
+  const statements = [];
+  const client = {
+    async query(sql, params) {
+      statements.push({ sql, params });
+      if (sql.includes("SELECT id FROM jervis_agent_tasks")) {
+        return { rows: [{ id: "c6ad2f31-79d6-4a68-8b63-6d01e7a36b32" }] };
+      }
+      if (sql.includes("UPDATE jervis_agent_tasks") && sql.includes("RETURNING *")) {
+        return { rows: [fakeRow({
+          status: "running",
+          attempts: 2,
+          max_attempts: 3,
+          lease_until: new Date("2026-12-28T00:15:00Z")
+        })] };
+      }
+      return { rows: [] };
+    },
+    release() {}
+  };
+  const pool = {
+    async query() { return { rows: [] }; },
+    async connect() { return client; },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const task = await store.claimNext(900);
+  const selection = statements.find(x => x.sql.includes("SELECT id FROM jervis_agent_tasks"));
+  const terminalCleanup = statements.find(x => x.sql.includes("attempts >= max_attempts"));
+  assert.ok(terminalCleanup, "expired leases at max attempts should be marked failed");
+  assert.match(selection.sql, /status = 'running' AND lease_until < NOW\(\) AND attempts < max_attempts/);
+  assert.match(selection.sql, /FOR UPDATE SKIP LOCKED/);
+  assert.equal(task.status, "running");
+  assert.equal(task.attempts, 2);
+  assert.equal(statements[0].sql, "BEGIN");
+  assert.equal(statements.at(-1).sql, "COMMIT");
+});
