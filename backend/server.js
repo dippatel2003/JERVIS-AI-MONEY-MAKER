@@ -182,7 +182,7 @@ async function generateContentWithRetry(generate, options = {}) {
       // A provider's exhausted daily quota cannot recover by retrying in this process.
       // Fail immediately instead of wasting requests and keeping the user waiting.
       const dailyQuotaExhausted = status === 429 &&
-        /quota exceeded|requests per day|limit:\\s*\\d+.*per day|generate_content_free_tier_requests/i.test(message);
+        /quota exceeded|requests per day|limit:\s*\d+.*per day|generate_content_free_tier_requests/i.test(message);
       if (dailyQuotaExhausted) throw error;
       const retryable = [408, 429, 500, 502, 503, 504].includes(status) ||
         /high demand|temporar(?:y|ily)|overloaded|rate.?limit|ECONNRESET|ETIMEDOUT/i.test(message);

@@ -365,3 +365,17 @@ test("earning evaluator rejects AI bans in task instructions despite positive pe
   assert.equal(result.checks.disallowedRequirementFound, true);
   assert.equal(result.decision, "reject");
 });
+
+test("Gemini daily quota limit wording is detected without quota-exceeded phrase", async () => {
+  const { generateContentWithRetry } = require("../backend/server");
+  let attempts = 0;
+  let waits = 0;
+  await assert.rejects(() => generateContentWithRetry(async () => {
+    attempts += 1;
+    const error = new Error("limit: 500 requests per day");
+    error.status = 429;
+    throw error;
+  }, { maxAttempts: 4, wait: async () => { waits += 1; } }), /limit: 500 requests per day/i);
+  assert.equal(attempts, 1);
+  assert.equal(waits, 0);
+});
