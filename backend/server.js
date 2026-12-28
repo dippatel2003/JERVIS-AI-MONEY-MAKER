@@ -529,7 +529,7 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
         role: "user",
         parts: [{ text: "Make a concise execution plan for this task. Do not answer the task yet.\\nTASK:\\n" + task + researchContext }]
       }]
-    });
+    }));
     const plan = planResult.response.text();
     if (!plan || !plan.trim()) {
       return res.status(502).json({ success: false, error: "Agent could not create a plan. Please retry." });
