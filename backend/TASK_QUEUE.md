@@ -1,4 +1,4 @@
-# JARVIS persistent task queue
+# NEXORA persistent task queue
 
 The backend can persist task records in PostgreSQL when both `DATABASE_URL` and `TASK_API_KEY` are configured.
 
@@ -23,4 +23,4 @@ The task store module provides atomic `claimNext`, `complete`, and `fail` operat
 
 ## Important current limitation
 
-The worker is opt-in and must be enabled with `TASK_WORKER_ENABLED=true`. It runs tasks using the existing multi-step AI pipeline; any phone actions remain proposals requiring Android approval. A durable PostgreSQL database is still required. The live service remains unchanged until the branch is merged/deployed and the environment variables are configured.
+The worker is opt-in and must be enabled with `TASK_WORKER_ENABLED=true`. It runs tasks using the existing multi-step AI pipeline; any phone actions remain proposals requiring Android approval. A durable PostgreSQL database is required. The deployed service must have `DATABASE_URL` and `TASK_WORKER_ENABLED=true` configured; task API access additionally requires `TASK_API_KEY`. Verify worker startup from service logs and confirm a task reaches `succeeded` before treating live queue execution as operational.
