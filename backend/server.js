@@ -557,19 +557,6 @@ const AGENT_TOOLS = [{
     },
     {
       name: "tinyfish_browser_automation",
-      description: "Use TinyFish to navigate a public website and perform read-only browsing or extract public information. Requires TINYFISH_API_KEY on the server. Never use for login, credential entry, purchases, payments, trading, sending messages, submitting forms, deleting data, or changing accounts. Provide a public URL and a specific goal.",
-      parameters: {
-        type: "OBJECT",
-        properties: {
-          url: { type: "STRING", description: "Public website URL beginning with https:// or http://." },
-          goal: { type: "STRING", description: "Specific read-only browsing or public data extraction goal." },
-          browserProfile: { type: "STRING", enum: ["lite", "stealth"] }
-        },
-        required: ["url", "goal"]
-      }
-    },
-    {
-      name: "tinyfish_browser_automation",
       description: "Browse public websites and extract public information using the configured TinyFish browser. Read-only research only. Never log in, enter credentials, submit forms, send messages, purchase, pay, trade, delete data, or change accounts. Requires a public HTTP/HTTPS URL and a specific goal.",
       parameters: {
         type: "OBJECT",
