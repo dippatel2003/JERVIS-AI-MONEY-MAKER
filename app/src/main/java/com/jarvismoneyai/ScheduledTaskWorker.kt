@@ -1,4 +1,4 @@
-package com.jarvismoneyai
+package com.nexoramoneyai
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -43,7 +43,7 @@ class ScheduledTaskWorker(
 
             val json = JSONObject(raw)
             if (!json.optBoolean("success")) return Result.retry()
-            val answer = json.optString("response", "JARVIS completed a scheduled check.")
+            val answer = json.optString("response", "NEXORA completed a scheduled check.")
             postNotification(answer)
             Result.success()
         } catch (_: IOException) {
@@ -59,12 +59,12 @@ class ScheduledTaskWorker(
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "JARVIS scheduled tasks", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL_ID, "NEXORA scheduled tasks", NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("JARVIS scheduled task")
+            .setContentTitle("NEXORA scheduled task")
             .setContentText(message.take(180))
             .setStyle(NotificationCompat.BigTextStyle().bigText(message.take(3500)))
             .setAutoCancel(true)
@@ -79,6 +79,6 @@ class ScheduledTaskWorker(
     }
 
     companion object {
-        private const val CHANNEL_ID = "jarvis_scheduled_tasks"
+        private const val CHANNEL_ID = "nexora_scheduled_tasks"
     }
 }
