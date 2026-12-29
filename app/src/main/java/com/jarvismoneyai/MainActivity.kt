@@ -1,4 +1,4 @@
-package com.jarvismoneyai
+package com.nexoramoneyai
 
 import android.Manifest
 import android.app.Activity
@@ -41,7 +41,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private val history = JSONArray()
     private var selectedSpeechLocale: String = ""
-    private val prefs by lazy { getSharedPreferences("jarvis", MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences("nexora", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -243,7 +243,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } else if (interval < 15L || interval > 10080L) {
                     showMessage("Interval 15 મિનિટથી 7 દિવસ વચ્ચે રાખો.")
                 } else {
-                    val name = "jarvis_periodic_" + java.util.UUID.randomUUID().toString()
+                    val name = "nexora_periodic_" + java.util.UUID.randomUUID().toString()
                     val constraints = Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build()
@@ -252,7 +252,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     )
                         .setInputData(workDataOf("task" to prompt))
                         .setConstraints(constraints)
-                        .addTag("jarvis_recurring")
+                        .addTag("nexora_recurring")
                         .build()
                     WorkManager.getInstance(this).enqueueUniquePeriodicWork(
                         name, ExistingPeriodicWorkPolicy.KEEP, request
@@ -273,7 +273,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setMessage("આ એપના બધા recurring AI tasks બંધ થઈ જશે. ચાલુ chat અથવા phone actions પર અસર નહીં થાય.")
             .setNegativeButton("Keep", null)
             .setPositiveButton("Cancel all") { _, _ ->
-                WorkManager.getInstance(this).cancelAllWorkByTag("jarvis_recurring")
+                WorkManager.getInstance(this).cancelAllWorkByTag("nexora_recurring")
                 showMessage("બધા scheduled AI tasks cancel કરવાની વિનંતી મોકલી.")
             }
             .show()
@@ -470,12 +470,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "Opened $target"
                 }
                 "tap_text" -> {
-                    val service = JarvisAccessibilityService.instance
+                    val service = NexoraAccessibilityService.instance
                         ?: return "Accessibility service is not enabled."
                     if (service.tapExactText(target)) "Tapped: $target" else "Could not find visible text: $target"
                 }
                 "type_text" -> {
-                    val service = JarvisAccessibilityService.instance
+                    val service = NexoraAccessibilityService.instance
                         ?: return "Accessibility service is not enabled."
                     if (service.setFocusedText(value)) "Entered text in focused field." else "No editable focused field found."
                 }
@@ -525,24 +525,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "Opened SMS draft. It has not been sent."
                 }
                 "read_screen" -> {
-                    val service = JarvisAccessibilityService.instance
+                    val service = NexoraAccessibilityService.instance
                         ?: return "Accessibility service is not enabled."
                     val visible = service.readVisibleScreenText()
                     if (visible.isBlank()) "SCREEN_TEXT: No readable visible text found."
                     else "SCREEN_TEXT:\n$visible"
                 }
                 "scroll_forward" -> {
-                    val service = JarvisAccessibilityService.instance
+                    val service = NexoraAccessibilityService.instance
                         ?: return "Accessibility service is not enabled."
                     if (service.scrollForward()) "Scrolled down" else "Scroll down failed"
                 }
                 "scroll_backward" -> {
-                    val service = JarvisAccessibilityService.instance
+                    val service = NexoraAccessibilityService.instance
                         ?: return "Accessibility service is not enabled."
                     if (service.scrollBackward()) "Scrolled up" else "Scroll up failed"
                 }
                 "press_back" -> {
-                    val service = JarvisAccessibilityService.instance
+                    val service = NexoraAccessibilityService.instance
                         ?: return "Accessibility service is not enabled."
                     if (service.pressBack()) "Pressed Back" else "Back action failed"
                 }
@@ -700,7 +700,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (tts.isLanguageAvailable(targetLocale) >= TextToSpeech.LANG_AVAILABLE) {
                 tts.language = targetLocale
             }
-            tts.speak(short, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+            tts.speak(short, TextToSpeech.QUEUE_FLUSH, null, "nexora_reply")
         }
     }
 
