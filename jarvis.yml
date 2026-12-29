@@ -6,7 +6,7 @@ on:
     - cron: "*/30 * * * *"
 
 jobs:
-  jarvis:
+  nexora:
     runs-on: ubuntu-latest
 
     steps:
