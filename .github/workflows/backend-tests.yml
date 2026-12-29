@@ -1,4 +1,4 @@
-name: JARVIS Backend Tests
+name: NEXORA Backend Tests
 
 on:
   push:
