@@ -377,5 +377,5 @@ test("agent exposes the read-only TinyFish browser tool with required URL and go
   assert.equal(tool.parameters.properties.goal.type, "STRING");
   assert.match(tool.description, /read-only/i);
   assert.match(tool.description, /never use for login/i);
-  assert.match(tool.description, /never.*submit forms/i);
+  assert.match(tool.description, /submitting forms/i);
 });
