@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: jarvis-money-ai
+    name: nexora-money-ai
     runtime: node
     rootDir: .
     buildCommand: npm install
