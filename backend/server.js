@@ -569,6 +569,19 @@ const AGENT_TOOLS = [{
       }
     },
     {
+      name: "tinyfish_browser_automation",
+      description: "Browse public websites and extract public information using the configured TinyFish browser. Read-only research only. Never log in, enter credentials, submit forms, send messages, purchase, pay, trade, delete data, or change accounts. Requires a public HTTP/HTTPS URL and a specific goal.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          url: { type: "STRING", description: "Public website URL beginning with https:// or http://." },
+          goal: { type: "STRING", description: "Specific read-only browsing or public data extraction goal." },
+          browserProfile: { type: "STRING", enum: ["lite", "stealth"] }
+        },
+        required: ["url", "goal"]
+      }
+    },
+    {
       name: "request_phone_action",
       description: "Propose a phone action for the Android app to show in a confirmation dialog. The server does NOT execute it. Supported: open_app with allowlisted app name; tap_text with visible label; type_text into focused field; press_back; scroll_forward; scroll_backward; open_url with http/https URL; search_web with query; compose_email with recipient in target, body in text, optional subject; prepare_whatsapp with optional phone number in target and message in text; prepare_sms with phone number in target and message in text; read_screen to extract only non-editable visible text from the current screen after user approval.",
       parameters: {
@@ -831,4 +844,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation };
+module.exports = { app, AGENT_TOOLS, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation };
