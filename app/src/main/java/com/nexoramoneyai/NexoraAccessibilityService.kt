@@ -1,4 +1,4 @@
-package com.nexoramoneyai
+package com.nexora
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
