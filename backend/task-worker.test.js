@@ -145,3 +145,40 @@ test("worker discards a result after the task lease is lost", async () => {
   assert.ok(warnings.some(message => message.includes("no longer owns the lease")));
   assert.ok(warnings.some(message => message.includes("result discarded")));
 });
+
+
+test("worker does not record a failure after the task lease is lost", async () => {
+  let claimed = false;
+  let stopWorker;
+  let failCalls = 0;
+  const warnings = [];
+  const store = {
+    async claimNext() {
+      if (claimed) return null;
+      claimed = true;
+      return { id: "task-lease-lost-error", task: "Long task", attempts: 3 };
+    },
+    async extendLease() {
+      stopWorker();
+      return false;
+    },
+    async complete() {
+      throw new Error("should not complete");
+    },
+    async fail() {
+      failCalls += 1;
+    }
+  };
+  const worker = createTaskWorker({
+    store,
+    leaseSeconds: 60,
+    heartbeatIntervalMs: 5,
+    pollIntervalMs: 1000,
+    execute: async () => new Promise((resolve, reject) => setTimeout(() => reject(new Error("late failure")), 20)),
+    logger: { error() {}, warn(...args) { warnings.push(args.join(" ")); } }
+  });
+  stopWorker = () => worker.stop();
+  await worker.start();
+  assert.equal(failCalls, 0, "a worker without the lease must not record task failure");
+  assert.ok(warnings.some(message => message.includes("failure was not recorded")));
+});
