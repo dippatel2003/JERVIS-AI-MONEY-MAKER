@@ -365,3 +365,17 @@ test("earning evaluator rejects AI bans in task instructions despite positive pe
   assert.equal(result.checks.disallowedRequirementFound, true);
   assert.equal(result.decision, "reject");
 });
+
+
+test("agent exposes the read-only TinyFish browser tool with required URL and goal", () => {
+  const { AGENT_TOOLS } = require("./server");
+  const declarations = AGENT_TOOLS.flatMap(group => group.functionDeclarations || []);
+  const tool = declarations.find(item => item.name === "tinyfish_browser_automation");
+  assert.ok(tool, "TinyFish must be available to the model when configured");
+  assert.deepEqual(tool.parameters.required, ["url", "goal"]);
+  assert.equal(tool.parameters.properties.url.type, "STRING");
+  assert.equal(tool.parameters.properties.goal.type, "STRING");
+  assert.match(tool.description, /read-only/i);
+  assert.match(tool.description, /never log in/i);
+  assert.match(tool.description, /never.*submit forms/i);
+});
