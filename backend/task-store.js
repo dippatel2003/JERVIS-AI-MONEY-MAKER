@@ -2,7 +2,23 @@ const { Pool } = require("pg");
 const { randomUUID } = require("node:crypto");
 
 const SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS jervis_agent_tasks (
+DO $migration$
+BEGIN
+  -- Keep existing queued tasks and their data during the one-time rename.
+  IF to_regclass('nexora_agent_tasks') IS NULL AND to_regclass('jervis_agent_tasks') IS NOT NULL THEN
+    ALTER TABLE jervis_agent_tasks RENAME TO nexora_agent_tasks;
+  END IF;
+  IF to_regclass('nexora_agent_tasks_idempotency_idx') IS NULL AND to_regclass('jervis_agent_tasks_idempotency_idx') IS NOT NULL THEN
+    ALTER INDEX jervis_agent_tasks_idempotency_idx RENAME TO nexora_agent_tasks_idempotency_idx;
+  END IF;
+  IF to_regclass('nexora_agent_tasks_due_idx') IS NULL AND to_regclass('jervis_agent_tasks_due_idx') IS NOT NULL THEN
+    ALTER INDEX jervis_agent_tasks_due_idx RENAME TO nexora_agent_tasks_due_idx;
+  END IF;
+  IF to_regclass('nexora_agent_tasks_lease_idx') IS NULL AND to_regclass('jervis_agent_tasks_lease_idx') IS NOT NULL THEN
+    ALTER INDEX jervis_agent_tasks_lease_idx RENAME TO nexora_agent_tasks_lease_idx;
+  END IF;
+END $migration$;
+CREATE TABLE IF NOT EXISTS nexora_agent_tasks (
   id UUID PRIMARY KEY,
   task TEXT NOT NULL CHECK (length(task) BETWEEN 1 AND 12000),
   idempotency_key TEXT,
@@ -19,14 +35,14 @@ CREATE TABLE IF NOT EXISTS jervis_agent_tasks (
   started_at TIMESTAMPTZ,
   finished_at TIMESTAMPTZ
 );
-ALTER TABLE jervis_agent_tasks ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
-CREATE UNIQUE INDEX IF NOT EXISTS jervis_agent_tasks_idempotency_idx
-  ON jervis_agent_tasks (idempotency_key) WHERE idempotency_key IS NOT NULL;
-CREATE INDEX IF NOT EXISTS jervis_agent_tasks_due_idx
-  ON jervis_agent_tasks (scheduled_at, created_at)
+ALTER TABLE nexora_agent_tasks ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS nexora_agent_tasks_idempotency_idx
+  ON nexora_agent_tasks (idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS nexora_agent_tasks_due_idx
+  ON nexora_agent_tasks (scheduled_at, created_at)
   WHERE status = 'queued';
-CREATE INDEX IF NOT EXISTS jervis_agent_tasks_lease_idx
-  ON jervis_agent_tasks (lease_until)
+CREATE INDEX IF NOT EXISTS nexora_agent_tasks_lease_idx
+  ON nexora_agent_tasks (lease_until)
   WHERE status = 'running';
 `;
 
@@ -91,20 +107,20 @@ function createTaskStore(options = {}) {
     const id = randomUUID();
     const result = idempotencyKey
       ? await pool.query(
-          `INSERT INTO jervis_agent_tasks (id, task, scheduled_at, max_attempts, idempotency_key)
+          `INSERT INTO nexora_agent_tasks (id, task, scheduled_at, max_attempts, idempotency_key)
            VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
            RETURNING *`,
           [id, text, scheduledAt.toISOString(), maxAttempts, idempotencyKey]
         )
       : await pool.query(
-          `INSERT INTO jervis_agent_tasks (id, task, scheduled_at, max_attempts)
+          `INSERT INTO nexora_agent_tasks (id, task, scheduled_at, max_attempts)
            VALUES ($1, $2, $3, $4) RETURNING *`,
           [id, text, scheduledAt.toISOString(), maxAttempts]
         );
     if (result.rows[0]) return publicTask(result.rows[0]);
     const existing = await pool.query(
-      "SELECT * FROM jervis_agent_tasks WHERE idempotency_key = $1",
+      "SELECT * FROM nexora_agent_tasks WHERE idempotency_key = $1",
       [idempotencyKey]
     );
     if (!existing.rows[0]) throw new Error("Could not resolve the existing idempotent task.");
@@ -116,7 +132,7 @@ function createTaskStore(options = {}) {
 
   async function get(id) {
     await initialize();
-    const result = await pool.query("SELECT * FROM jervis_agent_tasks WHERE id = $1", [id]);
+    const result = await pool.query("SELECT * FROM nexora_agent_tasks WHERE id = $1", [id]);
     return publicTask(result.rows[0]);
   }
 
@@ -125,7 +141,7 @@ function createTaskStore(options = {}) {
     const limit = Math.min(100, Math.max(1, Number(options.limit) || 25));
     const status = options.status ? String(options.status) : null;
     const result = await pool.query(
-      `SELECT * FROM jervis_agent_tasks
+      `SELECT * FROM nexora_agent_tasks
        WHERE ($1::text IS NULL OR status = $1)
        ORDER BY created_at DESC LIMIT $2`,
       [status, limit]
@@ -140,13 +156,13 @@ function createTaskStore(options = {}) {
     try {
       await client.query("BEGIN");
       await client.query(
-        `UPDATE jervis_agent_tasks
+        `UPDATE nexora_agent_tasks
          SET status = 'failed', last_error = COALESCE(last_error, 'Worker lease expired after final attempt.'),
              lease_until = NULL, updated_at = NOW(), finished_at = NOW()
          WHERE status = 'running' AND lease_until < NOW() AND attempts >= max_attempts`
       );
       const selected = await client.query(
-        `SELECT id FROM jervis_agent_tasks
+        `SELECT id FROM nexora_agent_tasks
          WHERE (status = 'queued' AND scheduled_at <= NOW())
             OR (status = 'running' AND lease_until < NOW() AND attempts < max_attempts)
          ORDER BY scheduled_at ASC, created_at ASC
@@ -157,7 +173,7 @@ function createTaskStore(options = {}) {
         return null;
       }
       const updated = await client.query(
-        `UPDATE jervis_agent_tasks
+        `UPDATE nexora_agent_tasks
          SET status = 'running', attempts = attempts + 1,
              lease_until = NOW() + ($2::text || ' seconds')::interval,
              started_at = COALESCE(started_at, NOW()), updated_at = NOW()
@@ -181,7 +197,7 @@ function createTaskStore(options = {}) {
     }
     const lease = Math.min(900, Math.max(15, Number(leaseSeconds) || 120));
     const updated = await pool.query(
-      `UPDATE jervis_agent_tasks
+      `UPDATE nexora_agent_tasks
        SET lease_until = NOW() + ($3::text || ' seconds')::interval, updated_at = NOW()
        WHERE id = $1 AND status = 'running' AND attempts = $2 AND lease_until > NOW() RETURNING id`,
       [id, attempt, String(lease)]
@@ -195,7 +211,7 @@ function createTaskStore(options = {}) {
       throw new Error("A valid task attempt number is required to complete a claimed task.");
     }
     const updated = await pool.query(
-      `UPDATE jervis_agent_tasks
+      `UPDATE nexora_agent_tasks
        SET status = 'succeeded', result = $2::jsonb, last_error = NULL,
            lease_until = NULL, updated_at = NOW(), finished_at = NOW()
        WHERE id = $1 AND status = 'running' AND attempts = $3 AND lease_until > NOW() RETURNING *`,
@@ -211,7 +227,7 @@ function createTaskStore(options = {}) {
     }
     const message = String(error || "Task execution failed.").slice(0, 2000);
     const updated = await pool.query(
-      `UPDATE jervis_agent_tasks
+      `UPDATE nexora_agent_tasks
        SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
            scheduled_at = CASE WHEN attempts < max_attempts
              THEN NOW() + (LEAST(300, 5 * POWER(2, GREATEST(0, attempts - 1)))::text || ' seconds')::interval
