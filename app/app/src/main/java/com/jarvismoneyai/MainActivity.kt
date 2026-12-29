@@ -1,5 +1,5 @@
 
-package com.jarvismoneyai
+package com.nexoramoneyai
 
 import android.os.Bundle
 import android.view.View
@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "JARVIS MONEY AI"
+            text = "NEXORA MONEY AI"
             textSize = 28f
         }
 
