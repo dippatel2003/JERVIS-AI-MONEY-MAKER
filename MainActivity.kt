@@ -1,4 +1,4 @@
-package com.jarvismoneyai
+package com.nexoramoneyai
 
 import android.Manifest
 import android.app.Activity
