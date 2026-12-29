@@ -12,7 +12,7 @@ jobs:
   live-agent-test:
     runs-on: ubuntu-latest
     env:
-      TASK_API_KEY: ${{ secrets.JERVIS_TASK_API_KEY }}
+      TASK_API_KEY: ${{ secrets.NEXORA_TASK_API_KEY }}
     timeout-minutes: 30
     steps:
       - name: Check live backend health
@@ -300,5 +300,5 @@ jobs:
           if [ "${{ steps.ai_quota_gate.outputs.exhausted }}" = "true" ]; then
             echo "Skipped live queue test because Gemini daily quota is exhausted; retry after quota reset."
           else
-            echo "Skipped protected live queue test: configure the repository Actions secret JERVIS_TASK_API_KEY with the existing Render TASK_API_KEY. Authentication remains enabled; no secret is printed."
+            echo "Skipped protected live queue test: configure the repository Actions secret NEXORA_TASK_API_KEY with the existing Render TASK_API_KEY. Authentication remains enabled; no secret is printed."
           fi
