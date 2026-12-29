@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build NEXORA Money AI APK
 
 on:
   workflow_dispatch:
