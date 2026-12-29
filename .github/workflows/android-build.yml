@@ -1,4 +1,4 @@
-name: Android APK Build
+name: NEXORA Android APK Build
 
 on:
   push:
