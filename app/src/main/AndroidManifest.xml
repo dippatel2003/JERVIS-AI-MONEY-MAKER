@@ -21,7 +21,7 @@
         android:usesCleartextTraffic="false">
 
         <service
-            android:name=".JarvisAccessibilityService"
+            android:name=".NexoraAccessibilityService"
             android:label="NEXORA Phone Automation"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
