@@ -1,4 +1,4 @@
-package com.nexoramoneyai
+package com.nexora
 
 import android.Manifest
 import android.app.Activity
@@ -57,7 +57,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(Color.rgb(10, 17, 32))
         }
         val title = TextView(this).apply {
-            text = "NEXORA MONEY AI"
+            text = "NEXORA"
             textSize = 25f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
