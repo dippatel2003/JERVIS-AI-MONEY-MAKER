@@ -70,10 +70,15 @@ function createTaskWorker(options = {}) {
           }
         } catch (error) {
           const message = String(error && error.message || error || "Task execution failed.");
-          try {
-            await store.fail(task.id, message, task.attempts);
-          } catch (saveError) {
-            logger.error("NEXORA task failure could not be saved:", saveError && saveError.message || saveError);
+          if (leaseLost) {
+            logger.warn("NEXORA task failure was not recorded because this worker no longer owns the lease:", task.id);
+          } else {
+            try {
+              const saved = await store.fail(task.id, message, task.attempts);
+              if (saved === false) logger.warn("NEXORA task failure was not recorded:", task.id);
+            } catch (saveError) {
+              logger.error("NEXORA task failure could not be saved:", saveError && saveError.message || saveError);
+            }
           }
         } finally {
           heartbeatStopped = true;
