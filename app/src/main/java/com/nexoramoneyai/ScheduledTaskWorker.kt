@@ -1,4 +1,4 @@
-package com.nexoramoneyai
+package com.nexora
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
