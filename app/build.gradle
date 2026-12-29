@@ -1,4 +1,3 @@
-
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
@@ -9,11 +8,11 @@ dependencies {
 }
 
 android {
-    namespace 'com.nexoramoneyai'
+    namespace 'com.nexora'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.nexoramoneyai'
+        applicationId 'com.nexora'
         minSdk 26
         targetSdk 35
         versionCode 3
