@@ -21,12 +21,22 @@ function fakeRow(overrides = {}) {
   };
 }
 
+
+test("schema migrates the legacy JERVIS task table and indexes without dropping queued data", () => {
+  assert.match(SCHEMA_SQL, /ALTER TABLE jervis_agent_tasks RENAME TO nexora_agent_tasks/);
+  assert.match(SCHEMA_SQL, /CREATE TABLE IF NOT EXISTS nexora_agent_tasks/);
+  assert.match(SCHEMA_SQL, /ALTER INDEX jervis_agent_tasks_idempotency_idx RENAME TO nexora_agent_tasks_idempotency_idx/);
+  assert.match(SCHEMA_SQL, /ALTER INDEX jervis_agent_tasks_due_idx RENAME TO nexora_agent_tasks_due_idx/);
+  assert.match(SCHEMA_SQL, /ALTER INDEX jervis_agent_tasks_lease_idx RENAME TO nexora_agent_tasks_lease_idx/);
+  assert.doesNotMatch(SCHEMA_SQL, /DROP TABLE/i);
+});
+
 test("task store initializes schema once and persists queued tasks", async () => {
   const calls = [];
   const pool = {
     async query(sql, params) {
       calls.push({ sql, params });
-      if (sql.includes("INSERT INTO jervis_agent_tasks")) return { rows: [fakeRow({ task: params[1], max_attempts: params[3] })] };
+      if (sql.includes("INSERT INTO nexora_agent_tasks")) return { rows: [fakeRow({ task: params[1], max_attempts: params[3] })] };
       return { rows: [] };
     },
     async end() {}
@@ -54,8 +64,8 @@ test("task store rejects empty, oversized, invalid-date and invalid-retry tasks"
 });
 
 test("task claim query uses row locks to avoid two workers claiming the same task", () => {
-  assert.match(SCHEMA_SQL, /jervis_agent_tasks_due_idx/);
-  assert.match(SCHEMA_SQL, /jervis_agent_tasks_lease_idx/);
+  assert.match(SCHEMA_SQL, /nexora_agent_tasks_due_idx/);
+  assert.match(SCHEMA_SQL, /nexora_agent_tasks_lease_idx/);
   assert.match(require("node:fs").readFileSync(require.resolve("./task-store"), "utf8"), /FOR UPDATE SKIP LOCKED/);
 });
 
@@ -128,10 +138,10 @@ test("task store reclaims expired worker leases and terminally fails exhausted l
   const client = {
     async query(sql, params) {
       statements.push({ sql, params });
-      if (sql.includes("SELECT id FROM jervis_agent_tasks")) {
+      if (sql.includes("SELECT id FROM nexora_agent_tasks")) {
         return { rows: [{ id: "c6ad2f31-79d6-4a68-8b63-6d01e7a36b32" }] };
       }
-      if (sql.includes("UPDATE jervis_agent_tasks") && sql.includes("RETURNING *")) {
+      if (sql.includes("UPDATE nexora_agent_tasks") && sql.includes("RETURNING *")) {
         return { rows: [fakeRow({
           status: "running",
           attempts: 2,
@@ -150,7 +160,7 @@ test("task store reclaims expired worker leases and terminally fails exhausted l
   };
   const store = createTaskStore({ pool });
   const task = await store.claimNext(900);
-  const selection = statements.find(x => x.sql.includes("SELECT id FROM jervis_agent_tasks"));
+  const selection = statements.find(x => x.sql.includes("SELECT id FROM nexora_agent_tasks"));
   const terminalCleanup = statements.find(x => x.sql.includes("attempts >= max_attempts"));
   assert.ok(terminalCleanup, "expired leases at max attempts should be marked failed");
   assert.match(selection.sql, /status = 'running' AND lease_until < NOW\(\) AND attempts < max_attempts/);
@@ -212,7 +222,7 @@ test("task store returns the existing task for a repeated idempotency key", asyn
     async query(sql, params) {
       calls.push({ sql, params });
       if (sql === SCHEMA_SQL) return { rows: [] };
-      if (sql.includes("INSERT INTO jervis_agent_tasks")) return { rows: [] };
+      if (sql.includes("INSERT INTO nexora_agent_tasks")) return { rows: [] };
       if (sql.includes("WHERE idempotency_key = $1")) return { rows: [existingRow] };
       return { rows: [] };
     },
@@ -223,7 +233,7 @@ test("task store returns the existing task for a repeated idempotency key", asyn
   assert.equal(task.id, existingRow.id);
   assert.equal(task.task, "Original task");
   assert.equal(task.idempotencyKey, "client-request-123");
-  assert.match(calls.find(call => call.sql.includes("INSERT INTO jervis_agent_tasks")).sql, /ON CONFLICT \(idempotency_key\)/);
+  assert.match(calls.find(call => call.sql.includes("INSERT INTO nexora_agent_tasks")).sql, /ON CONFLICT \(idempotency_key\)/);
 });
 
 test("task store rejects reusing an idempotency key for a different task", async () => {
@@ -231,7 +241,7 @@ test("task store rejects reusing an idempotency key for a different task", async
   const pool = {
     async query(sql) {
       if (sql === SCHEMA_SQL) return { rows: [] };
-      if (sql.includes("INSERT INTO jervis_agent_tasks")) return { rows: [] };
+      if (sql.includes("INSERT INTO nexora_agent_tasks")) return { rows: [] };
       if (sql.includes("WHERE idempotency_key = $1")) return { rows: [existingRow] };
       return { rows: [] };
     },
