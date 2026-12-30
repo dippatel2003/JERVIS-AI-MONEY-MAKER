@@ -35,7 +35,7 @@ This document defines the backend boundary for any future action that changes a 
 
 ## Current implementation boundary
 
-The current `/agent/run` response returns `pendingActions` as proposals only. `request_phone_action` does not execute actions. TinyFish is restricted to public read-only browsing. The current backend does not yet expose a durable action-approval API or a write-capable website executor. Do not describe these capabilities as implemented until the API, tests, and approved executor are all present and verified.
+The current `/agent/run` response returns `pendingActions` as proposals only. `request_phone_action` does not execute actions. TinyFish is restricted to public read-only browsing. The branch now includes a durable proposal store and authenticated endpoints: `POST /agent/actions`, `GET /agent/actions`, `GET /agent/actions/:id`, and `POST /agent/actions/:id/decision` with `decision` set to `approved` or `rejected`. Decisions use an atomic update and proposals expire. Approval records do not trigger execution: there is no action executor or worker claim path yet. High-impact messaging, payment, purchase, trade, deletion, and account-change actions remain unavailable.
 
 ## Verification required before enabling
 
