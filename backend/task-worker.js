@@ -56,7 +56,11 @@ function createTaskWorker(options = {}) {
                 break;
               }
             } catch (error) {
-              logger.warn("NEXORA task lease renewal failed:", task.id, error && error.message || error);
+              // A failed renewal makes lease ownership uncertain. Stop treating this
+              // worker as the owner so it cannot persist a stale result or failure.
+              leaseLost = true;
+              logger.warn("NEXORA task lease renewal failed; ownership is now uncertain:", task.id, error && error.message || error);
+              break;
             }
           }
         })();
