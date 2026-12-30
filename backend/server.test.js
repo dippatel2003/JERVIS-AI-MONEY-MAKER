@@ -481,6 +481,10 @@ test("TinyFish browser target filter blocks special-use IPv6 ranges", () => {
 
 test("multi-step agent run has a stricter independent rate limit of six per minute", async () => {
   const { app } = require("../backend/server");
+  const previousTaskKey = process.env.NEXORA_TASK_API_KEY;
+  const previousLegacyTaskKey = process.env.TASK_API_KEY;
+  process.env.NEXORA_TASK_API_KEY = "nexora-rate-limit-test-key";
+  delete process.env.TASK_API_KEY;
   const server = app.listen(0, "127.0.0.1");
   try {
     await new Promise((resolve, reject) => {
@@ -490,6 +494,7 @@ test("multi-step agent run has a stricter independent rate limit of six per minu
     const url = `http://127.0.0.1:${server.address().port}/agent/run`;
     const headers = {
       "Content-Type": "application/json",
+      "Authorization": "Bearer nexora-rate-limit-test-key",
       "X-Forwarded-For": "198.51.100.88"
     };
     for (let i = 0; i < 6; i++) {
@@ -510,6 +515,10 @@ test("multi-step agent run has a stricter independent rate limit of six per minu
     assert.match((await limited.json()).error, /too many agent runs/i);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (previousTaskKey === undefined) delete process.env.NEXORA_TASK_API_KEY;
+    else process.env.NEXORA_TASK_API_KEY = previousTaskKey;
+    if (previousLegacyTaskKey === undefined) delete process.env.TASK_API_KEY;
+    else process.env.TASK_API_KEY = previousLegacyTaskKey;
   }
 });
 
@@ -609,5 +618,81 @@ test("voice transcription HTTP endpoint validates requests before calling Gemini
     assert.match((await response.json()).error, /valid base64/i);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+
+test("agent execution endpoint requires task API authentication", async () => {
+  const { app } = require("../backend/server");
+  const previousKey = process.env.NEXORA_TASK_API_KEY;
+  const previousLegacyKey = process.env.TASK_API_KEY;
+  delete process.env.NEXORA_TASK_API_KEY;
+  delete process.env.TASK_API_KEY;
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const url = `http://127.0.0.1:${server.address().port}/agent/run`;
+    const unconfigured = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task: "Calculate 2 + 2" })
+    });
+    assert.equal(unconfigured.status, 503);
+    assert.match((await unconfigured.json()).error, /task api is not configured/i);
+
+    process.env.NEXORA_TASK_API_KEY = "test-only-secret";
+    const unauthorized = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer wrong-secret" },
+      body: JSON.stringify({ task: "Calculate 2 + 2" })
+    });
+    assert.equal(unauthorized.status, 401);
+    assert.match((await unauthorized.json()).error, /invalid task api credentials/i);
+
+    const authorizedInvalidTask = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-only-secret" },
+      body: JSON.stringify({})
+    });
+    assert.equal(authorizedInvalidTask.status, 400);
+    assert.match((await authorizedInvalidTask.json()).error, /task/i);
+  } finally {
+    if (previousKey === undefined) delete process.env.NEXORA_TASK_API_KEY;
+    else process.env.NEXORA_TASK_API_KEY = previousKey;
+    if (previousLegacyKey === undefined) delete process.env.TASK_API_KEY;
+    else process.env.TASK_API_KEY = previousLegacyKey;
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test("health endpoint recognizes the preferred NEXORA task API key", async () => {
+  const { app } = require("../backend/server");
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  const previousPreferredKey = process.env.NEXORA_TASK_API_KEY;
+  const previousLegacyKey = process.env.TASK_API_KEY;
+  process.env.DATABASE_URL = "postgres://test:test@127.0.0.1:5432/nexora_test";
+  process.env.NEXORA_TASK_API_KEY = "preferred-test-secret";
+  delete process.env.TASK_API_KEY;
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/health`);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.taskStoreConfigured, true);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+    if (previousPreferredKey === undefined) delete process.env.NEXORA_TASK_API_KEY;
+    else process.env.NEXORA_TASK_API_KEY = previousPreferredKey;
+    if (previousLegacyKey === undefined) delete process.env.TASK_API_KEY;
+    else process.env.TASK_API_KEY = previousLegacyKey;
   }
 });
