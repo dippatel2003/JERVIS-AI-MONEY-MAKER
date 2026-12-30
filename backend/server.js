@@ -104,7 +104,7 @@ app.get("/", (_req, res) => res.status(200).json({
   agentVersion: "1.1.0",
   status: "online",
   capabilities: ["durable-task-queue", "multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "tinyfish-browser-automation"],
-  endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run", "/agent/tasks"],
+  endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run", "/agent/tasks", "/agent/tasks/:id/cancel"],
   taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true"
 }));
 
@@ -331,6 +331,29 @@ app.get("/agent/tasks", aiRateLimit, requireTaskApiKey, async (req, res) => {
     return res.status(200).json({ success: true, tasks });
   } catch (_error) {
     return res.status(503).json({ success: false, error: "Could not read persistent tasks." });
+  }
+});
+app.post("/agent/tasks/:id/cancel", aiRateLimit, requireTaskApiKey, async (req, res) => {
+  try {
+    const store = getTaskStore();
+    if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured. Set DATABASE_URL." });
+    const outcome = await store.cancel(req.params.id);
+    if (outcome.cancelled) {
+      return res.status(200).json({ success: true, cancelled: true, task: outcome.task });
+    }
+    if (outcome.reason === "not_found") {
+      return res.status(404).json({ success: false, cancelled: false, error: "Task not found." });
+    }
+    return res.status(409).json({
+      success: false,
+      cancelled: false,
+      error: outcome.reason === "already_running"
+        ? "Task is already running and cannot be cancelled safely."
+        : "Only queued tasks can be cancelled.",
+      task: outcome.task
+    });
+  } catch (_error) {
+    return res.status(400).json({ success: false, cancelled: false, error: "Could not cancel task." });
   }
 });
 app.get("/agent/tasks/:id", aiRateLimit, requireTaskApiKey, async (req, res) => {
