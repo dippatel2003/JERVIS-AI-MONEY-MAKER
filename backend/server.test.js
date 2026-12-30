@@ -533,3 +533,38 @@ test("rate limiter caps bucket memory and evicts the oldest entry", () => {
   assert.equal(buckets.has("ip-0"), false);
   assert.equal(buckets.has("new-ip"), true);
 });
+
+// Approval endpoints must reject requests without the configured task API credential.
+test("approval and rejection HTTP routes require task API authentication", async () => {
+  const { app } = require("../backend/server");
+  const previous = process.env.TASK_API_KEY;
+  const previousNexora = process.env.NEXORA_TASK_API_KEY;
+  process.env.TASK_API_KEY = "nexora-test-only-key";
+  delete process.env.NEXORA_TASK_API_KEY;
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    for (const action of ["approve", "reject"]) {
+      const response = await fetch(`${base}/agent/tasks/00000000-0000-4000-8000-000000000001/${action}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Forwarded-For": action === "approve" ? "198.51.100.91" : "198.51.100.92"
+        },
+        body: "{}"
+      });
+      assert.equal(response.status, 401, action + " route must reject missing credentials");
+      assert.match((await response.json()).error, /invalid task api credentials/i);
+    }
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (previous === undefined) delete process.env.TASK_API_KEY;
+    else process.env.TASK_API_KEY = previous;
+    if (previousNexora === undefined) delete process.env.NEXORA_TASK_API_KEY;
+    else process.env.NEXORA_TASK_API_KEY = previousNexora;
+  }
+});
