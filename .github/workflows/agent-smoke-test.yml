@@ -256,6 +256,67 @@ jobs:
           cat queue-status.json
           exit 1
 
+
+      - name: Verify authenticated live approval and rejection
+        if: ${{ env.TASK_API_KEY != '' && steps.ai_quota_gate.outputs.exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true' && steps.tinyfish_check.outputs.quota_exhausted != 'true' }}
+        run: |
+          set -euo pipefail
+          base="https://jervis-ai-money-maker-1.onrender.com"
+          key="github-approval-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          create_task() {
+            local suffix="$1"
+            local task_text="$2"
+            local body
+            body=$(jq -n --arg task "$task_text" --arg idem "$key-$suffix" '{task:$task,requiresApproval:true,idempotencyKey:$idem,maxAttempts:2}')
+            local status
+            status=$(curl --silent --show-error --max-time 30 \
+              -H "Content-Type: application/json" \
+              -H "Authorization: Bearer $TASK_API_KEY" \
+              -H "Idempotency-Key: $key-$suffix" \
+              -d "$body" -o "$suffix-create.json" -w '%{http_code}' "$base/agent/tasks")
+            test "$status" = "201"
+            jq -er '.task.id' "$suffix-create.json"
+          }
+
+          approve_id=$(create_task approve "Return exactly NEXORA_APPROVAL_APPROVED and nothing else.")
+          jq -e '.task.status == "pending"' approve-create.json
+          status=$(curl --silent --show-error --max-time 30 \
+            -X POST -H "Authorization: Bearer $TASK_API_KEY" \
+            -H "Content-Type: application/json" -d '{}' \
+            -o approve-response.json -w '%{http_code}' "$base/agent/tasks/$approve_id/approve")
+          test "$status" = "200"
+          echo "Authenticated approve endpoint returned HTTP 200."
+          for attempt in $(seq 1 36); do
+            status=$(curl --silent --show-error --max-time 20 \
+              -H "Authorization: Bearer $TASK_API_KEY" \
+              "$base/agent/tasks/$approve_id" -o approve-status.json -w '%{http_code}')
+            test "$status" = "200"
+            state=$(jq -r '.task.status' approve-status.json)
+            echo "Approved task state ($attempt/36): $state"
+            if [ "$state" = "succeeded" ]; then
+              jq -e '.task.result.success == true and (.task.result.response | contains("NEXORA_APPROVAL_APPROVED"))' approve-status.json
+              break
+            fi
+            if [ "$state" = "failed" ]; then cat approve-status.json; exit 1; fi
+            if [ "$attempt" = "36" ]; then cat approve-status.json; exit 1; fi
+            sleep 10
+          done
+
+          reject_id=$(create_task reject "This task must never execute because it will be rejected.")
+          jq -e '.task.status == "pending"' reject-create.json
+          status=$(curl --silent --show-error --max-time 30 \
+            -X POST -H "Authorization: Bearer $TASK_API_KEY" \
+            -H "Content-Type: application/json" -d '{}' \
+            -o reject-response.json -w '%{http_code}' "$base/agent/tasks/$reject_id/reject")
+          test "$status" = "200"
+          echo "Authenticated reject endpoint returned HTTP 200."
+          status=$(curl --silent --show-error --max-time 20 \
+            -H "Authorization: Bearer $TASK_API_KEY" \
+            "$base/agent/tasks/$reject_id" -o reject-status.json -w '%{http_code}')
+          test "$status" = "200"
+          jq -e '.task.status == "rejected"' reject-status.json
+          echo "Live approval integration passed: approved task executed; rejected task remained unexecuted."
+
       - name: Explain skipped live queue test when credential is not configured
         if: ${{ env.TASK_API_KEY == '' || steps.ai_quota_gate.outputs.exhausted == 'true' || steps.multilingual_check.outputs.quota_exhausted == 'true' || steps.research_check.outputs.quota_exhausted == 'true' || steps.tinyfish_check.outputs.quota_exhausted == 'true' }}
         run: |
