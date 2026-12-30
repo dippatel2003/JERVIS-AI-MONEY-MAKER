@@ -517,13 +517,14 @@ function isBlockedBrowserHost(hostname) {
 async function isBlockedBrowserTarget(hostname, lookup = dns.lookup) {
   const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (isBlockedBrowserHost(host)) return true;
-  // Resolve IPv4 records before handing a hostname to the external browser.
-  // Reject the whole target if any returned address is private/reserved, or if
-  // resolution fails/returns no IPv4 addresses. This is a preflight defense;
-  // the browser provider must still enforce its own network egress policy.
+  // Resolve both A and AAAA records before handing a hostname to the
+  // external browser. IPv6 literals are conservatively blocked by
+  // isBlockedBrowserHost; this also rejects IPv6-only and mixed DNS answers
+  // rather than silently ignoring an address family. The browser provider
+  // must still enforce its own network egress policy.
   let records;
   try {
-    records = await lookup(host, { all: true, family: 4, verbatim: true });
+    records = await lookup(host, { all: true, verbatim: true });
   } catch (_error) {
     return true;
   }
