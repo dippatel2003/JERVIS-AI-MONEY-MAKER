@@ -428,6 +428,27 @@ test("TinyFish browser target filter blocks private, reserved and local hosts", 
   assert.equal(isBlockedBrowserHost("example.com"), false);
 });
 
+test("TinyFish target validation rejects DNS names resolving to private or reserved IPv4 addresses", async () => {
+  const { isBlockedBrowserTarget } = require("../backend/server");
+  const privateLookup = async () => [{ address: "10.2.3.4", family: 4 }];
+  const mixedLookup = async () => [
+    { address: "93.184.216.34", family: 4 },
+    { address: "127.0.0.1", family: 4 }
+  ];
+  assert.equal(await isBlockedBrowserTarget("private.example", privateLookup), true);
+  assert.equal(await isBlockedBrowserTarget("mixed.example", mixedLookup), true);
+});
+
+test("TinyFish target validation allows public IPv4 DNS and blocks unresolved hosts", async () => {
+  const { isBlockedBrowserTarget } = require("../backend/server");
+  const publicLookup = async () => [{ address: "93.184.216.34", family: 4 }];
+  const emptyLookup = async () => [];
+  const failedLookup = async () => { throw new Error("DNS unavailable"); };
+  assert.equal(await isBlockedBrowserTarget("public.example", publicLookup), false);
+  assert.equal(await isBlockedBrowserTarget("empty.example", emptyLookup), true);
+  assert.equal(await isBlockedBrowserTarget("failed.example", failedLookup), true);
+});
+
 test("multi-step agent run has a stricter independent rate limit of six per minute", async () => {
   const { app } = require("../backend/server");
   const server = app.listen(0, "127.0.0.1");
