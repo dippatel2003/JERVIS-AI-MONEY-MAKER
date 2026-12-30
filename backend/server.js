@@ -552,6 +552,13 @@ async function runTinyFishAutomation(args) {
   };
 }
 
+function isSuccessfulAgentToolResult(name, output) {
+  if (name === "tinyfish_browser_automation") {
+    return Boolean(output && output.status === "COMPLETED" && output.goalAchieved === true);
+  }
+  return true;
+}
+
 function runAgentTool(name, args) {
   if (name === "evaluate_task_policy") return evaluateTaskPolicy(args);
   if (name === "evaluate_earning_opportunity") return evaluateEarningOpportunity(args);
@@ -779,7 +786,8 @@ app.post("/agent/run", agentRunRateLimit, async (req, res) => {
           if (call.name === "request_phone_action" && output.pendingConfirmation) {
             pendingActions.push({ action: output.action, target: output.target, text: output.text, subject: output.subject });
           }
-          toolLog.push({ tool: call.name, status: "success", output });
+          const toolSucceeded = isSuccessfulAgentToolResult(call.name, output);
+          toolLog.push({ tool: call.name, status: toolSucceeded ? "success" : "error", output });
           responseParts.push({ functionResponse: { name: call.name, response: output } });
         } catch (toolError) {
           const output = { error: toolError.message || "Tool failed." };
@@ -895,4 +903,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, createRateLimiter, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost };
+module.exports = { app, AGENT_TOOLS, createRateLimiter, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isSuccessfulAgentToolResult };

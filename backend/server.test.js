@@ -400,6 +400,15 @@ test("agent exposes the read-only TinyFish browser tool with required URL and go
 
 
 
+test("failed or unfinished TinyFish browser runs are not reported as successful execution", () => {
+  const { isSuccessfulAgentToolResult } = require("./server");
+  assert.equal(isSuccessfulAgentToolResult("tinyfish_browser_automation", { status: "FAILED", goalAchieved: false }), false);
+  assert.equal(isSuccessfulAgentToolResult("tinyfish_browser_automation", { status: "RUNNING", goalAchieved: false }), false);
+  assert.equal(isSuccessfulAgentToolResult("tinyfish_browser_automation", { status: "COMPLETED", goalAchieved: false }), false);
+  assert.equal(isSuccessfulAgentToolResult("tinyfish_browser_automation", { status: "COMPLETED", goalAchieved: true }), true);
+  assert.equal(isSuccessfulAgentToolResult("calculate", { result: 42 }), true);
+});
+
 test("TinyFish browser target filter blocks private, reserved and local hosts", () => {
   const { isBlockedBrowserHost } = require("../backend/server");
   const blocked = [
