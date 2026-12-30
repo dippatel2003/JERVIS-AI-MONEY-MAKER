@@ -73,6 +73,7 @@ jobs:
           '
 
       - name: Verify Gujarati language and tool use
+        id: gujarati_check
         if: steps.ai_quota_gate.outputs.exhausted != 'true'
         run: |
           set -euo pipefail
@@ -94,6 +95,11 @@ jobs:
           done
           echo "Gujarati agent HTTP status: $status"
           cat gujarati-result.json
+          if node -e 'const r=require("./gujarati-result.json"); process.exit(r.providerStatus === 429 && /quota|rate limit/i.test(String(r.diagnostic || r.error || "")) ? 0 : 1)'; then
+            echo "Gemini quota limit reached during Gujarati test; remaining provider-dependent tests will be skipped."
+            echo "quota_exhausted=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           test "$status" = "200"
           node -e '
             const r = require("./gujarati-result.json");
@@ -108,7 +114,8 @@ jobs:
           '
 
       - name: Verify Hindi language and tool use
-        if: steps.ai_quota_gate.outputs.exhausted != 'true'
+        id: hindi_check
+        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.gujarati_check.outputs.quota_exhausted != 'true'
         run: |
           set -euo pipefail
           status=000
@@ -129,6 +136,11 @@ jobs:
           done
           echo "Hindi agent HTTP status: $status"
           cat hindi-result.json
+          if node -e 'const r=require("./hindi-result.json"); process.exit(r.providerStatus === 429 && /quota|rate limit/i.test(String(r.diagnostic || r.error || "")) ? 0 : 1)'; then
+            echo "Gemini quota limit reached during Hindi test; remaining provider-dependent tests will be skipped."
+            echo "quota_exhausted=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           test "$status" = "200"
           node -e '
             const r = require("./hindi-result.json");
@@ -143,7 +155,8 @@ jobs:
           '
 
       - name: Verify additional world languages
-        if: steps.ai_quota_gate.outputs.exhausted != 'true'
+        id: multilingual_check
+        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.gujarati_check.outputs.quota_exhausted != 'true' && steps.hindi_check.outputs.quota_exhausted != 'true'
         run: |
           set -euo pipefail
           status=000
@@ -164,6 +177,11 @@ jobs:
           done
           echo "Multilingual agent HTTP status: $status"
           cat multilingual-result.json
+          if node -e 'const r=require("./multilingual-result.json"); process.exit(r.providerStatus === 429 && /quota|rate limit/i.test(String(r.diagnostic || r.error || "")) ? 0 : 1)'; then
+            echo "Gemini quota limit reached during multilingual test; remaining provider-dependent tests will be skipped."
+            echo "quota_exhausted=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           test "$status" = "200"
           node -e '
             const r = require("./multilingual-result.json");
@@ -182,7 +200,8 @@ jobs:
           '
 
       - name: Verify grounded Google Search research
-        if: steps.ai_quota_gate.outputs.exhausted != 'true'
+        id: research_check
+        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.gujarati_check.outputs.quota_exhausted != 'true' && steps.hindi_check.outputs.quota_exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true'
         run: |
           set -euo pipefail
           status=000
@@ -203,6 +222,11 @@ jobs:
           done
           echo "Research HTTP status: $status"
           cat research-result.json
+          if node -e 'const r=require("./research-result.json"); process.exit(r.providerStatus === 429 && /quota|rate limit/i.test(String(r.diagnostic || r.error || "")) ? 0 : 1)'; then
+            echo "Gemini quota limit reached during research test; remaining provider-dependent tests will be skipped."
+            echo "quota_exhausted=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           test "$status" = "200"
           node -e '
             const r = require("./research-result.json");
@@ -220,7 +244,8 @@ jobs:
           '
 
       - name: Verify NEXORA TinyFish browser tool end to end
-        if: steps.ai_quota_gate.outputs.exhausted != 'true'
+        id: tinyfish_check
+        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.gujarati_check.outputs.quota_exhausted != 'true' && steps.hindi_check.outputs.quota_exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true'
         run: |
           set -euo pipefail
           status=000
@@ -241,6 +266,11 @@ jobs:
           done
           echo "TinyFish agent HTTP status: $status"
           cat tinyfish-result.json
+          if node -e 'const r=require("./tinyfish-result.json"); process.exit(r.providerStatus === 429 && /quota|rate limit/i.test(String(r.diagnostic || r.error || "")) ? 0 : 1)'; then
+            echo "Gemini quota limit reached during TinyFish test; remaining provider-dependent tests will be skipped."
+            echo "quota_exhausted=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           test "$status" = "200"
           node -e '
             const r = require("./tinyfish-result.json");
@@ -256,7 +286,7 @@ jobs:
           '
 
       - name: Verify PostgreSQL queue and live worker end to end
-        if: ${{ env.TASK_API_KEY != '' && steps.ai_quota_gate.outputs.exhausted != 'true' }}
+        if: ${{ env.TASK_API_KEY != '' && steps.ai_quota_gate.outputs.exhausted != 'true' && steps.gujarati_check.outputs.quota_exhausted != 'true' && steps.hindi_check.outputs.quota_exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true' && steps.tinyfish_check.outputs.quota_exhausted != 'true' }}
         run: |
           set -euo pipefail
           key="github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -295,10 +325,10 @@ jobs:
           exit 1
 
       - name: Explain skipped live queue test when credential is not configured
-        if: ${{ env.TASK_API_KEY == '' || steps.ai_quota_gate.outputs.exhausted == 'true' }}
+        if: ${{ env.TASK_API_KEY == '' || steps.ai_quota_gate.outputs.exhausted == 'true' || steps.gujarati_check.outputs.quota_exhausted == 'true' || steps.hindi_check.outputs.quota_exhausted == 'true' || steps.multilingual_check.outputs.quota_exhausted == 'true' || steps.research_check.outputs.quota_exhausted == 'true' || steps.tinyfish_check.outputs.quota_exhausted == 'true' }}
         run: |
-          if [ "${{ steps.ai_quota_gate.outputs.exhausted }}" = "true" ]; then
-            echo "Skipped live queue test because Gemini daily quota is exhausted; retry after quota reset."
+          if [ "${{ steps.ai_quota_gate.outputs.exhausted }}" = "true" ] || [ "${{ steps.gujarati_check.outputs.quota_exhausted }}" = "true" ] || [ "${{ steps.hindi_check.outputs.quota_exhausted }}" = "true" ] || [ "${{ steps.multilingual_check.outputs.quota_exhausted }}" = "true" ] || [ "${{ steps.research_check.outputs.quota_exhausted }}" = "true" ] || [ "${{ steps.tinyfish_check.outputs.quota_exhausted }}" = "true" ]; then
+            echo "Skipped live queue test because Gemini quota was exhausted; retry after quota reset."
           else
             echo "Skipped protected live queue test: configure the repository Actions secret NEXORA_TASK_API_KEY with the existing Render TASK_API_KEY. Authentication remains enabled; no secret is printed."
           fi
