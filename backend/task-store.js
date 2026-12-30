@@ -36,11 +36,20 @@ CREATE TABLE IF NOT EXISTS nexora_agent_tasks (
   finished_at TIMESTAMPTZ
 );
 ALTER TABLE nexora_agent_tasks ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+ALTER TABLE nexora_agent_tasks ADD COLUMN IF NOT EXISTS approval_status TEXT NOT NULL DEFAULT 'pending';
+ALTER TABLE nexora_agent_tasks ADD COLUMN IF NOT EXISTS approval_decided_at TIMESTAMPTZ;
+DO $approval_constraint$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'nexora_agent_tasks_approval_status_check') THEN
+    ALTER TABLE nexora_agent_tasks ADD CONSTRAINT nexora_agent_tasks_approval_status_check
+      CHECK (approval_status IN ('pending', 'approved', 'rejected'));
+  END IF;
+END $approval_constraint$;
 CREATE UNIQUE INDEX IF NOT EXISTS nexora_agent_tasks_idempotency_idx
   ON nexora_agent_tasks (idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS nexora_agent_tasks_due_idx
   ON nexora_agent_tasks (scheduled_at, created_at)
-  WHERE status = 'queued';
+  WHERE status = 'queued' AND approval_status = 'approved';
 CREATE INDEX IF NOT EXISTS nexora_agent_tasks_lease_idx
   ON nexora_agent_tasks (lease_until)
   WHERE status = 'running';
@@ -52,6 +61,8 @@ function publicTask(row) {
     id: row.id,
     task: row.task,
     idempotencyKey: row.idempotency_key || null,
+    approvalStatus: row.approval_status || 'pending',
+    approvalDecidedAt: row.approval_decided_at || null,
     status: row.status,
     scheduledAt: row.scheduled_at,
     attempts: row.attempts,
@@ -149,6 +160,32 @@ function createTaskStore(options = {}) {
     return result.rows.map(publicTask);
   }
 
+  async function decideApproval(id, decision) {
+    await initialize();
+    if (!["approved", "rejected"].includes(decision)) {
+      throw new Error("Approval decision must be approved or rejected.");
+    }
+    const updated = await pool.query(
+      `UPDATE nexora_agent_tasks
+       SET approval_status = $2, approval_decided_at = NOW(), updated_at = NOW()
+       WHERE id = $1 AND status = 'queued' AND approval_status = 'pending'
+       RETURNING *`,
+      [id, decision]
+    );
+    if (updated.rows[0]) return { changed: true, task: publicTask(updated.rows[0]) };
+    const existing = await get(id);
+    if (!existing) return { changed: false, reason: "not_found", task: null };
+    return { changed: false, reason: existing.approvalStatus === decision ? "already_decided" : "not_pending", task: existing };
+  }
+
+  async function approve(id) {
+    return decideApproval(id, "approved");
+  }
+
+  async function reject(id) {
+    return decideApproval(id, "rejected");
+  }
+
   async function claimNext(leaseSeconds = 120) {
     await initialize();
     const lease = Math.min(900, Math.max(15, Number(leaseSeconds) || 120));
@@ -163,8 +200,8 @@ function createTaskStore(options = {}) {
       );
       const selected = await client.query(
         `SELECT id FROM nexora_agent_tasks
-         WHERE (status = 'queued' AND scheduled_at <= NOW())
-            OR (status = 'running' AND lease_until < NOW() AND attempts < max_attempts)
+         WHERE (status = 'queued' AND approval_status = 'approved' AND scheduled_at <= NOW())
+            OR (status = 'running' AND approval_status = 'approved' AND lease_until < NOW() AND attempts < max_attempts)
          ORDER BY scheduled_at ASC, created_at ASC
          LIMIT 1 FOR UPDATE SKIP LOCKED`
       );
@@ -258,7 +295,7 @@ function createTaskStore(options = {}) {
     if (pool && typeof pool.end === "function") await pool.end();
   }
 
-  return { initialize, enqueue, get, list, claimNext, extendLease, complete, fail, cancel, close };
+  return { initialize, enqueue, get, list, approve, reject, claimNext, extendLease, complete, fail, cancel, close };
 }
 
 module.exports = { createTaskStore, publicTask, SCHEMA_SQL };
