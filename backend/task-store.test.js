@@ -329,3 +329,87 @@ test("expired task leases cannot be renewed, completed or failed", async () => {
   assert.equal(calls.length, 3);
   for (const call of calls) assert.match(call.sql, /lease_until > NOW\(\)/);
 });
+
+
+test("new durable tasks remain pending until an explicit approval decision", async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      calls.push({ sql, params });
+      if (sql.includes("INSERT INTO nexora_agent_tasks")) {
+        return { rows: [fakeRow({ approval_status: "pending" })] };
+      }
+      return { rows: [] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const task = await store.enqueue("Prepare a website research report");
+  assert.equal(task.approvalStatus, "pending");
+  assert.match(SCHEMA_SQL, /approval_status TEXT NOT NULL DEFAULT 'pending'/);
+});
+
+test("approval decisions are persisted once and cannot be overwritten", async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      calls.push({ sql, params });
+      if (sql.includes("SET approval_status")) {
+        return { rows: [fakeRow({
+          approval_status: params[1],
+          approval_decided_at: new Date("2026-12-30T00:00:00Z")
+        })] };
+      }
+      return { rows: [] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const approved = await store.approve("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32");
+  assert.equal(approved.changed, true);
+  assert.equal(approved.task.approvalStatus, "approved");
+  assert.match(calls[0].sql, /approval_status = 'pending'/);
+  assert.match(calls[0].sql, /status = 'queued'/);
+  assert.deepEqual(calls[0].params, ["c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", "approved"]);
+});
+
+test("rejected and pending tasks cannot be claimed by a worker", async () => {
+  const statements = [];
+  const client = {
+    async query(sql) {
+      statements.push(sql);
+      if (sql.includes("SELECT id FROM nexora_agent_tasks")) return { rows: [] };
+      return { rows: [] };
+    },
+    release() {}
+  };
+  const pool = {
+    async query() { return { rows: [] }; },
+    async connect() { return client; },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  assert.equal(await store.claimNext(), null);
+  const selection = statements.find(sql => sql.includes("SELECT id FROM nexora_agent_tasks"));
+  assert.match(selection, /approval_status = 'approved'/);
+  assert.match(selection, /status = 'queued'/);
+});
+
+test("rejecting a task persists rejection and prevents worker execution", async () => {
+  const pool = {
+    async query(sql, params) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      if (sql.includes("SET approval_status")) {
+        return { rows: [fakeRow({ approval_status: params[1], approval_decided_at: new Date() })] };
+      }
+      return { rows: [] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const result = await store.reject("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32");
+  assert.equal(result.changed, true);
+  assert.equal(result.task.approvalStatus, "rejected");
+});
