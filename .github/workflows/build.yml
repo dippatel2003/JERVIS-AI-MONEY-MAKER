@@ -2,8 +2,6 @@ name: NEXORA APK Build
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main, jarvis-agent-upgrade ]
 
 jobs:
   build:
