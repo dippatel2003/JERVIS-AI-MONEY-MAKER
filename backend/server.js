@@ -516,7 +516,7 @@ function isBlockedIPv6Address(address) {
   if (value === null) return true;
   const prefix = (bits, length) => value >> BigInt(128 - length) === bits >> BigInt(128 - length);
   // IPv4-mapped IPv6 must inherit the IPv4 denylist.
-  if (prefix(0x00000000000000000000ffffn, 96n)) {
+  if (prefix(0x00000000000000000000ffffn, 96)) {
     const ipv4 = Number(value & 0xffffffffn);
     return isBlockedBrowserHost([
       (ipv4 >>> 24) & 255, (ipv4 >>> 16) & 255,
@@ -525,9 +525,9 @@ function isBlockedIPv6Address(address) {
   }
   // Permit only global-unicast space (2000::/3), then exclude special-use ranges.
   if (!prefix(0x20000000000000000000000000000000n, 3n)) return true;
-  if (prefix(0x20010db8000000000000000000000000n, 32n)) return true; // documentation
-  if (prefix(0x20010000000000000000000000000000n, 23n)) return true; // IETF special-purpose
-  if (prefix(0x20020000000000000000000000000000n, 16n)) return true; // 6to4
+  if (prefix(0x20010db8000000000000000000000000n, 32)) return true; // documentation
+  if (prefix(0x20010000000000000000000000000000n, 23)) return true; // IETF special-purpose
+  if (prefix(0x20020000000000000000000000000000n, 16)) return true; // 6to4
   return false;
 }
 
