@@ -318,6 +318,7 @@ app.post("/agent/tasks", aiRateLimit, requireTaskApiKey, async (req, res) => {
     const task = await store.enqueue(req.body && req.body.task, {
       scheduledAt: req.body && req.body.scheduledAt,
       maxAttempts: req.body && req.body.maxAttempts,
+      requiresApproval: Boolean(req.body && req.body.requiresApproval),
       idempotencyKey: req.get("idempotency-key") || (req.body && req.body.idempotencyKey)
     });
     return res.status(201).json({ success: true, task, executionStarted: false });
