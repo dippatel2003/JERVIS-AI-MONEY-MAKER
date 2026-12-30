@@ -368,7 +368,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    // Routine in-scope phone actions run without repeated prompts. Only actions
+    // whose visible/action text indicates payment, receipt of money, or data
+    // deletion are held for an explicit user decision.
+    private fun requiresExplicitApproval(item: JSONObject): Boolean {
+        val details = listOf(
+            item.optString("action"),
+            item.optString("target"),
+            item.optString("text"),
+            item.optString("subject")
+        ).joinToString(" ")
+        val sensitivePattern = Regex(
+            "(?i)(\\b(pay|payment|pay now|checkout|purchase|buy now|upi|bank transfer|money transfer|send money|transfer money|receive money|accept money|accept payment|collect payment|delete|remove data|erase|wipe|clear data|permanently remove|withdraw money)\\b" +
+            "|પૈસા મોકલો|પૈસા ચૂકવો|પૈસા સ્વીકારો|પૈસા મેળવો|ચુકવણી|પેમેન્ટ|ડિલીટ|કાઢી નાખો|મિટાવો|હટાવો" +
+            "|भुगतान|पैसे भेजो|पैसे स्वीकार|पैसे प्राप्त|डिलीट|हटाएं|मिटाएं)"
+        )
+        return sensitivePattern.containsMatchIn(details)
+    }
+
     private fun showPendingPhoneActions() {
+        if (pendingPhoneActions.length() == 0) return
+        val actions = (0 until pendingPhoneActions.length()).mapNotNull {
+            pendingPhoneActions.optJSONObject(it)
+        }
+        if (actions.isEmpty()) return
+
+        val routineActions = actions.filterNot { requiresExplicitApproval(it) }
+        val sensitiveActions = actions.filter { requiresExplicitApproval(it) }
+        pendingPhoneActions = JSONArray()
+
+        // Complete ordinary steps autonomously first. Sensitive steps, if any,
+        // remain paused and are presented separately after the routine batch.
+        if (routineActions.isNotEmpty()) {
+            executePhoneActionBatch(JSONArray(routineActions), JSONArray(sensitiveActions))
+            return
+        }
+
+        pendingPhoneActions = JSONArray(sensitiveActions)
+        showSensitivePhoneApprovalDialog()
+    }
+
+    private fun showSensitivePhoneApprovalDialog() {
         if (pendingPhoneActions.length() == 0) return
         val actions = (0 until pendingPhoneActions.length()).mapNotNull {
             pendingPhoneActions.optJSONObject(it)
@@ -395,53 +435,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }.joinToString("\n")
         AlertDialog.Builder(this)
-            .setTitle("NEXORA phone action approval")
-            .setMessage("આ actions હજી execute થયા નથી. તમે મંજૂરી આપશો તો જ ફોન પર ચાલશે:\n\n$summary")
-            .setNegativeButton("Cancel") { _, _ -> pendingPhoneActions = JSONArray() }
+            .setTitle("NEXORA: approval required")
+            .setMessage("આ કામ પૈસા ચૂકવવા/સ્વીકારવા અથવા ડેટા ડિલીટ કરવા સંબંધિત હોઈ શકે છે. તમારી સ્પષ્ટ મંજૂરી વગર execute નહીં થાય:\n\n$summary")
+            .setNegativeButton("Reject") { _, _ -> pendingPhoneActions = JSONArray() }
             .setPositiveButton("Approve & Run") { _, _ ->
                 stopAutomationRequested = false
                 val approved = pendingPhoneActions
                 pendingPhoneActions = JSONArray()
-                thread {
-                    val results = mutableListOf<String>()
-                    for (i in 0 until approved.length()) {
-                        if (stopAutomationRequested) {
-                            results.add("Stopped by user before the next action.")
-                            break
-                        }
-                        val item = approved.optJSONObject(i) ?: continue
-                        results.add(runApprovedPhoneAction(item))
-                        if (stopAutomationRequested) break
-                        Thread.sleep(1000)
-                    }
-                    val executionReport = results.joinToString("\n")
-                    // Feed verified device results back to the planner so it can decide
-                    // the next step instead of stopping after a single approved batch.
-                    // Every new phone-action batch is shown for user approval again.
-                    val continuation = if (stopAutomationRequested) {
-                        "Phone automation was stopped by the user. No further actions will be proposed in this run."
-                    } else {
-                        callBackend(
-                            "Continue the user's original task using ONLY these actual Android execution results. " +
-                                "Do not repeat successful steps. If any step failed, explain why and choose a safe recovery or ask the user. " +
-                                "If more phone interaction is required, create the next small batch of request_phone_action proposals. " +
-                                "Do not claim a proposed action has run. Stop when the task is complete or user input is required. " +
-                                "Do not send messages, submit forms, make purchases, pay, delete data, or trade automatically.\n\n" +
-                                "ANDROID EXECUTION RESULTS:\n" + executionReport,
-                            "/agent/run"
-                        )
-                    }
-                    runOnUiThread {
-                        transcript.append("\n\nPhone automation results:\n" + executionReport)
-                        if (continuation.isNotBlank()) {
-                            transcript.append("\n\nNEXORA next-step reasoning:\n" + continuation)
-                            speak(continuation)
-                            showPendingPhoneActions()
-                        }
-                    }
-                }
+                executePhoneActionBatch(approved)
             }
             .show()
+    }
+
+    private fun executePhoneActionBatch(actions: JSONArray, nextPending: JSONArray = JSONArray()) {
+        stopAutomationRequested = false
+        thread {
+            val results = mutableListOf<String>()
+            for (i in 0 until actions.length()) {
+                if (stopAutomationRequested) {
+                    results.add("Stopped by user before the next action.")
+                    break
+                }
+                val item = actions.optJSONObject(i) ?: continue
+                results.add(runApprovedPhoneAction(item))
+                if (stopAutomationRequested) break
+                Thread.sleep(1000)
+            }
+            val executionReport = results.joinToString("\n")
+            val continuation = if (stopAutomationRequested) {
+                "Phone automation was stopped by the user. No further actions will be proposed in this run."
+            } else {
+                callBackend(
+                    "Continue the user's original task using ONLY these actual Android execution results. " +
+                        "Do not repeat successful steps. If any step failed, explain why and choose a safe recovery or ask the user. " +
+                        "If more phone interaction is required, create the next small batch of request_phone_action proposals. " +
+                        "Do not claim a proposed action has run. Stop when the task is complete or user input is required. " +
+                        "Do not send messages, submit forms, make purchases, pay, delete data, or trade automatically. " +
+                        "Payment, receipt/acceptance of money, and data deletion always require explicit user approval.\\n\\n" +
+                        "ANDROID EXECUTION RESULTS:\\n" + executionReport,
+                    "/agent/run"
+                )
+            }
+            runOnUiThread {
+                transcript.append("\n\nPhone automation results:\n" + executionReport)
+                if (continuation.isNotBlank()) {
+                    transcript.append("\n\nNEXORA next-step reasoning:\n" + continuation)
+                    speak(continuation)
+                }
+                pendingPhoneActions = nextPending
+                showPendingPhoneActions()
+            }
+        }
     }
 
     private fun runApprovedPhoneAction(item: JSONObject): String {
