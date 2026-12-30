@@ -9,34 +9,47 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "1mb" }));
 
-// Basic per-IP guardrail to reduce accidental or abusive Gemini usage.
+// Per-IP in-memory guardrails reduce accidental or abusive AI usage.
+// The multi-step agent has a tighter limit because one request can trigger
+// several model/tool calls and grounded web research.
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 30;
+const AGENT_RUN_RATE_LIMIT_MAX_REQUESTS = 6;
 const requestBuckets = new Map();
-function aiRateLimit(req, res, next) {
-  const now = Date.now();
-  const key = req.ip || req.socket.remoteAddress || "unknown";
-  let bucket = requestBuckets.get(key);
-  if (!bucket || now - bucket.startedAt >= RATE_LIMIT_WINDOW_MS) {
-    bucket = { startedAt: now, count: 0 };
-    requestBuckets.set(key, bucket);
-  }
-  if (bucket.count >= RATE_LIMIT_MAX_REQUESTS) {
-    const retryAfter = Math.max(1, Math.ceil((RATE_LIMIT_WINDOW_MS - (now - bucket.startedAt)) / 1000));
-    res.set("Retry-After", String(retryAfter));
-    return res.status(429).json({
-      success: false,
-      error: "Too many AI requests. Please wait a minute and try again."
-    });
-  }
-  bucket.count += 1;
-  if (requestBuckets.size > 10000) {
-    for (const [ip, entry] of requestBuckets) {
-      if (now - entry.startedAt >= RATE_LIMIT_WINDOW_MS) requestBuckets.delete(ip);
+const agentRunRequestBuckets = new Map();
+function createRateLimiter(buckets, maxRequests, errorMessage) {
+  return function rateLimit(req, res, next) {
+    const now = Date.now();
+    const key = req.ip || req.socket.remoteAddress || "unknown";
+    let bucket = buckets.get(key);
+    if (!bucket || now - bucket.startedAt >= RATE_LIMIT_WINDOW_MS) {
+      bucket = { startedAt: now, count: 0 };
+      buckets.set(key, bucket);
     }
-  }
-  next();
+    if (bucket.count >= maxRequests) {
+      const retryAfter = Math.max(1, Math.ceil((RATE_LIMIT_WINDOW_MS - (now - bucket.startedAt)) / 1000));
+      res.set("Retry-After", String(retryAfter));
+      return res.status(429).json({ success: false, error: errorMessage });
+    }
+    bucket.count += 1;
+    if (buckets.size > 10000) {
+      for (const [ip, entry] of buckets) {
+        if (now - entry.startedAt >= RATE_LIMIT_WINDOW_MS) buckets.delete(ip);
+      }
+    }
+    next();
+  };
 }
+const aiRateLimit = createRateLimiter(
+  requestBuckets,
+  RATE_LIMIT_MAX_REQUESTS,
+  "Too many AI requests. Please wait a minute and try again."
+);
+const agentRunRateLimit = createRateLimiter(
+  agentRunRequestBuckets,
+  AGENT_RUN_RATE_LIMIT_MAX_REQUESTS,
+  "Too many agent runs. Please wait a minute and try again."
+);
 
 const PORT = Number(process.env.PORT || 10000);
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
@@ -634,7 +647,7 @@ const AGENT_TOOLS = [{
 
 // Multi-step agent: creates a plan, invokes safe tools when useful, and returns
 // a final result with an execution log. External actions remain confirmation-gated.
-app.post("/agent/run", aiRateLimit, async (req, res) => {
+app.post("/agent/run", agentRunRateLimit, async (req, res) => {
   const task = validateTask(req, res);
   if (!task) return;
   let research = null;
