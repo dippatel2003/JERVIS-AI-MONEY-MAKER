@@ -9,7 +9,7 @@ const { createTaskWorker } = require("./task-worker");
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "12mb" }));
 
 // Per-IP in-memory guardrails reduce accidental or abusive AI usage.
 // The multi-step agent has a tighter limit because one request can trigger
@@ -20,6 +20,7 @@ const AGENT_RUN_RATE_LIMIT_MAX_REQUESTS = 6;
 const MAX_RATE_LIMIT_BUCKETS = 10000;
 const requestBuckets = new Map();
 const agentRunRequestBuckets = new Map();
+const voiceRequestBuckets = new Map();
 function createRateLimiter(buckets, maxRequests, errorMessage) {
   return function rateLimit(req, res, next) {
     const now = Date.now();
@@ -57,6 +58,11 @@ const agentRunRateLimit = createRateLimiter(
   agentRunRequestBuckets,
   AGENT_RUN_RATE_LIMIT_MAX_REQUESTS,
   "Too many agent runs. Please wait a minute and try again."
+);
+const voiceRateLimit = createRateLimiter(
+  voiceRequestBuckets,
+  5,
+  "Too many voice transcription requests. Please wait a minute and try again."
 );
 
 const PORT = Number(process.env.PORT || 10000);
@@ -104,8 +110,8 @@ app.get("/", (_req, res) => res.status(200).json({
   name: "NEXORA AI",
   agentVersion: "1.1.0",
   status: "online",
-  capabilities: ["durable-task-queue", "multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "tinyfish-browser-automation"],
-  endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run", "/agent/tasks", "/agent/tasks/:id/approve", "/agent/tasks/:id/reject", "/agent/tasks/:id/cancel"],
+  capabilities: ["durable-task-queue", "multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "tinyfish-browser-automation", "voice-transcription"],
+  endpoints: ["/health", "/task", "/chat", "/voice/transcribe", "/agent/plan", "/agent/run", "/agent/tasks", "/agent/tasks/:id/approve", "/agent/tasks/:id/reject", "/agent/tasks/:id/cancel"],
   taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true"
 }));
 
@@ -305,6 +311,62 @@ async function generate(req, res, mode) {
 
 app.post("/task", aiRateLimit, (req, res) => generate(req, res, "chat"));
 app.post("/chat", aiRateLimit, (req, res) => generate(req, res, "chat"));
+
+const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+const ALLOWED_AUDIO_MIME_TYPES = new Set([
+  "audio/webm", "audio/wav", "audio/x-wav", "audio/mpeg",
+  "audio/mp4", "audio/m4a", "audio/ogg", "audio/aac", "audio/flac"
+]);
+
+function validateAudioPayload(audioBase64, mimeType) {
+  if (typeof audioBase64 !== "string" || !audioBase64.trim()) {
+    return { valid: false, error: "Audio data is required as base64." };
+  }
+  const normalizedMimeType = typeof mimeType === "string" ? mimeType.toLowerCase().split(";")[0].trim() : "";
+  if (!ALLOWED_AUDIO_MIME_TYPES.has(normalizedMimeType)) {
+    return { valid: false, error: "Unsupported audio format. Use WebM, WAV, MP3, MP4/M4A, OGG, AAC, or FLAC." };
+  }
+  const data = audioBase64.trim().replace(/^data:[^,]+;base64,/i, "");
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data)) {
+    return { valid: false, error: "Audio data must be valid base64." };
+  }
+  const estimatedBytes = Math.floor(data.length * 3 / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+  if (estimatedBytes <= 0) return { valid: false, error: "Audio data is empty." };
+  if (estimatedBytes > MAX_AUDIO_BYTES) return { valid: false, error: "Audio is too large. Maximum size is 8 MB." };
+  return { valid: true, data, mimeType: normalizedMimeType, sizeBytes: estimatedBytes };
+}
+
+async function transcribeAudio(audioBase64, mimeType) {
+  if (!API_KEY) throw new Error("AI is not configured on the server.");
+  const genAI = new GoogleGenerativeAI(API_KEY);
+  const model = genAI.getGenerativeModel({ model: MODEL_NAME });
+  const result = await generateContentWithRetry(() => model.generateContent([
+    { inlineData: { mimeType, data: audioBase64 } },
+    { text: "Transcribe all audible speech accurately. Preserve the original language, script, and wording. Do not translate, summarize, or add commentary. If there is no intelligible speech, return an empty transcription." }
+  ]));
+  const transcription = result.response.text().trim();
+  return transcription;
+}
+
+app.post("/voice/transcribe", voiceRateLimit, async (req, res) => {
+  const audio = validateAudioPayload(req.body && req.body.audioBase64, req.body && req.body.mimeType);
+  if (!audio.valid) return res.status(400).json({ success: false, error: audio.error });
+  try {
+    const transcription = await transcribeAudio(audio.data, audio.mimeType);
+    if (!transcription) return res.status(422).json({ success: false, error: "No intelligible speech was detected." });
+    return res.status(200).json({ success: true, transcription, mimeType: audio.mimeType, sizeBytes: audio.sizeBytes, model: MODEL_NAME });
+  } catch (error) {
+    const message = error && error.message ? error.message : "";
+    console.error("NEXORA voice transcription failed:", message);
+    const quotaExhausted = /quota exceeded|requests per day|generate_content_free_tier_requests/i.test(message);
+    return res.status(quotaExhausted ? 429 : 502).json({
+      success: false,
+      error: quotaExhausted
+        ? "Gemini request quota is exhausted. Voice transcription can be retried after quota reset."
+        : "Voice transcription failed. Check AI model availability, quota, and server configuration."
+    });
+  }
+});
 
 app.post("/agent/plan", aiRateLimit, (req, res) => generate(req, res, "plan"));
 
@@ -1001,4 +1063,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, createRateLimiter, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, isSuccessfulAgentToolResult };
+module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, isSuccessfulAgentToolResult };
