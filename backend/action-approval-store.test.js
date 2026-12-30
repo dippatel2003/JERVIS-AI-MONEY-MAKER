@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { validateProposal, createActionApprovalStore } = require("./action-approval-store");
+const { persistPendingActions } = require("./server");
 
 test("action proposal accepts only low-impact allowlisted actions", () => {
   const proposal = validateProposal({ action: "open_app", target: "chrome", payload: { source: "user" } });
@@ -44,4 +45,34 @@ test("approval cannot accept arbitrary decision states", async () => {
   const pool = { query: async () => ({ rows: [] }) };
   const store = createActionApprovalStore({ pool });
   await assert.rejects(() => store.decide("id", "executing"), /approved or rejected/i);
+});
+
+test("agent action proposals are persisted without claiming execution", async () => {
+  const saved = [];
+  const store = { create: async proposal => {
+    saved.push(proposal);
+    return { id: "approval-" + saved.length, action: proposal.action, target: proposal.target, status: "proposed" };
+  }};
+  const result = await persistPendingActions([
+    { action: "search_web", target: "find official documentation", text: "query" },
+    { action: "open_url", target: "https://example.com", text: "", subject: "" }
+  ], store);
+  assert.equal(result.approvalPersistenceError, null);
+  assert.equal(result.approvalRecords.length, 2);
+  assert.equal(saved[0].action, "search_web");
+  assert.deepEqual(saved[0].payload, { text: "query", subject: "" });
+  assert.equal(result.approvalRecords[0].status, "proposed");
+});
+
+test("agent action proposal persistence reports a storage failure honestly", async () => {
+  const result = await persistPendingActions([
+    { action: "search_web", target: "find official documentation" }
+  ], { create: async () => { throw new Error("database unavailable"); } });
+  assert.equal(result.approvalRecords.length, 0);
+  assert.match(result.approvalPersistenceError, /database unavailable/);
+});
+
+test("empty agent action proposals do not require a database", async () => {
+  const result = await persistPendingActions([], null);
+  assert.deepEqual(result, { approvalRecords: [], approvalPersistenceError: null });
 });
