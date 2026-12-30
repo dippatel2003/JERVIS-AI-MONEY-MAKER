@@ -16,6 +16,7 @@ function validateProposal(input) {
   const target = String(input && input.target || "").trim().slice(0, 1200);
   if (!ALLOWED_ACTIONS.has(action)) throw new Error("Unsupported or high-impact action type.");
   if (!target) throw new Error("Action target is required.");
+  if (action === "open_app" && !["chrome", "youtube", "gmail", "whatsapp", "settings", "maps", "phone", "camera"].includes(target.toLowerCase())) throw new Error("App is not in the supported app allowlist.");
   if (action === "open_url") {
     let url;
     try { url = new URL(target); } catch (_) { throw new Error("A valid public HTTP/HTTPS URL is required."); }
