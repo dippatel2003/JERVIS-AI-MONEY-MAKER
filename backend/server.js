@@ -2,6 +2,7 @@ const express = require("express");
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const crypto = require("node:crypto");
 const net = require("node:net");
+const dns = require("node:dns").promises;
 const { createTaskStore } = require("./task-store");
 const { createTaskWorker } = require("./task-worker");
 
@@ -513,6 +514,23 @@ function isBlockedBrowserHost(hostname) {
     host === "metadata" || host === "metadata.google.internal";
 }
 
+async function isBlockedBrowserTarget(hostname, lookup = dns.lookup) {
+  const host = String(hostname || "").toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  if (isBlockedBrowserHost(host)) return true;
+  // Resolve IPv4 records before handing a hostname to the external browser.
+  // Reject the whole target if any returned address is private/reserved, or if
+  // resolution fails/returns no IPv4 addresses. This is a preflight defense;
+  // the browser provider must still enforce its own network egress policy.
+  let records;
+  try {
+    records = await lookup(host, { all: true, family: 4, verbatim: true });
+  } catch (_error) {
+    return true;
+  }
+  if (!Array.isArray(records) || records.length === 0) return true;
+  return records.some(record => !record || isBlockedBrowserHost(record.address));
+}
+
 async function runTinyFishAutomation(args) {
   if (!TINYFISH_API_KEY) {
     return { configured: false, error: "TinyFish is not configured on Render. Add TINYFISH_API_KEY in the Render environment to enable browser automation." };
@@ -903,4 +921,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, createRateLimiter, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isSuccessfulAgentToolResult };
+module.exports = { app, AGENT_TOOLS, createRateLimiter, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, isSuccessfulAgentToolResult };
