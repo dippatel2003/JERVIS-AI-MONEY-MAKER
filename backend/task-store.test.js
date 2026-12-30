@@ -163,7 +163,7 @@ test("task store reclaims expired worker leases and terminally fails exhausted l
   const selection = statements.find(x => x.sql.includes("SELECT id FROM nexora_agent_tasks"));
   const terminalCleanup = statements.find(x => x.sql.includes("attempts >= max_attempts"));
   assert.ok(terminalCleanup, "expired leases at max attempts should be marked failed");
-  assert.match(selection.sql, /status = 'running' AND lease_until < NOW\(\) AND attempts < max_attempts/);
+  assert.match(selection.sql, /status = 'running' AND approval_status = 'approved' AND lease_until < NOW\(\) AND attempts < max_attempts/);
   assert.match(selection.sql, /FOR UPDATE SKIP LOCKED/);
   assert.equal(task.status, "running");
   assert.equal(task.attempts, 2);
