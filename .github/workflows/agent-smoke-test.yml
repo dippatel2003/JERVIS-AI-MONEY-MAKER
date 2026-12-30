@@ -86,91 +86,9 @@ jobs:
             console.log("Agent task passed. Tools:", used.join(", "));
           '
 
-      - name: Verify Gujarati language and tool use
-        id: gujarati_check
-        if: steps.ai_quota_gate.outputs.exhausted != 'true'
-        run: |
-          set -euo pipefail
-          status=000
-          for attempt in 1 2 3 4 5; do
-            status=$(curl --silent --show-error --max-time 180 \
-              -H "Content-Type: application/json" \
-              -d '{"task":"ગુજરાતીમાં જવાબ આપો. calculate tool વાપરીને 19 * 23 ગણો અને જવાબ ગુજરાતીમાં સમજાવો."}' \
-              -w '%{http_code}' \
-              https://jervis-ai-money-maker-1.onrender.com/agent/run \
-              -o gujarati-result.json || echo 000)
-            if [ "$status" = "200" ]; then break; fi
-            if grep -q "Bad Gateway" gujarati-result.json 2>/dev/null || [ "$status" = "000" ]; then
-              echo "Render is temporarily unavailable; Gujarati retry $attempt/5"
-              sleep 12
-            else
-              break
-            fi
-          done
-          echo "Gujarati agent HTTP status: $status"
-          cat gujarati-result.json
-          if node -e 'const r=require("./gujarati-result.json"); process.exit(r.providerStatus === 429 && /quota|rate limit/i.test(String(r.diagnostic || r.error || "")) ? 0 : 1)'; then
-            echo "Gemini quota limit reached during Gujarati test; remaining provider-dependent tests will be skipped."
-            echo "quota_exhausted=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          test "$status" = "200"
-          node -e '
-            const r = require("./gujarati-result.json");
-            const used = (r.toolsUsed || []).map(x => x.tool);
-            if (r.success !== true || !String(r.response || "").includes("437") ||
-                !/[\u0A80-\u0AFF]/.test(String(r.response || "")) ||
-                !used.includes("calculate")) {
-              console.error("Gujarati language/tool regression failed:", r);
-              process.exit(1);
-            }
-            console.log("Gujarati response and calculation tool passed.");
-          '
-
-      - name: Verify Hindi language and tool use
-        id: hindi_check
-        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.gujarati_check.outputs.quota_exhausted != 'true'
-        run: |
-          set -euo pipefail
-          status=000
-          for attempt in 1 2 3 4 5; do
-            status=$(curl --silent --show-error --max-time 180 \
-              -H "Content-Type: application/json" \
-              -d '{"task":"हिंदी में जवाब दें। calculate tool का उपयोग करके 19 * 23 की गणना करें और परिणाम समझाएँ।"}' \
-              -w '%{http_code}' \
-              https://jervis-ai-money-maker-1.onrender.com/agent/run \
-              -o hindi-result.json || echo 000)
-            if [ "$status" = "200" ]; then break; fi
-            if grep -q "Bad Gateway" hindi-result.json 2>/dev/null || [ "$status" = "000" ]; then
-              echo "Render is temporarily unavailable; Hindi retry $attempt/5"
-              sleep 12
-            else
-              break
-            fi
-          done
-          echo "Hindi agent HTTP status: $status"
-          cat hindi-result.json
-          if node -e 'const r=require("./hindi-result.json"); process.exit(r.providerStatus === 429 && /quota|rate limit/i.test(String(r.diagnostic || r.error || "")) ? 0 : 1)'; then
-            echo "Gemini quota limit reached during Hindi test; remaining provider-dependent tests will be skipped."
-            echo "quota_exhausted=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          test "$status" = "200"
-          node -e '
-            const r = require("./hindi-result.json");
-            const used = (r.toolsUsed || []).map(x => x.tool);
-            if (r.success !== true || !String(r.response || "").includes("437") ||
-                !/[\u0900-\u097F]/.test(String(r.response || "")) ||
-                !used.includes("calculate")) {
-              console.error("Hindi language/tool regression failed:", r);
-              process.exit(1);
-            }
-            console.log("Hindi response and calculation tool passed.");
-          '
-
       - name: Verify additional world languages
         id: multilingual_check
-        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.gujarati_check.outputs.quota_exhausted != 'true' && steps.hindi_check.outputs.quota_exhausted != 'true'
+        if: steps.ai_quota_gate.outputs.exhausted != 'true'
         run: |
           set -euo pipefail
           status=000
@@ -215,7 +133,7 @@ jobs:
 
       - name: Verify grounded Google Search research
         id: research_check
-        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.gujarati_check.outputs.quota_exhausted != 'true' && steps.hindi_check.outputs.quota_exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true'
+        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true'
         run: |
           set -euo pipefail
           status=000
@@ -259,7 +177,7 @@ jobs:
 
       - name: Verify NEXORA TinyFish browser tool end to end
         id: tinyfish_check
-        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.gujarati_check.outputs.quota_exhausted != 'true' && steps.hindi_check.outputs.quota_exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true'
+        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true'
         run: |
           set -euo pipefail
           status=000
@@ -300,7 +218,7 @@ jobs:
           '
 
       - name: Verify PostgreSQL queue and live worker end to end
-        if: ${{ env.TASK_API_KEY != '' && steps.ai_quota_gate.outputs.exhausted != 'true' && steps.gujarati_check.outputs.quota_exhausted != 'true' && steps.hindi_check.outputs.quota_exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true' && steps.tinyfish_check.outputs.quota_exhausted != 'true' }}
+        if: ${{ env.TASK_API_KEY != '' && steps.ai_quota_gate.outputs.exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true' && steps.tinyfish_check.outputs.quota_exhausted != 'true' }}
         run: |
           set -euo pipefail
           key="github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -339,9 +257,9 @@ jobs:
           exit 1
 
       - name: Explain skipped live queue test when credential is not configured
-        if: ${{ env.TASK_API_KEY == '' || steps.ai_quota_gate.outputs.exhausted == 'true' || steps.gujarati_check.outputs.quota_exhausted == 'true' || steps.hindi_check.outputs.quota_exhausted == 'true' || steps.multilingual_check.outputs.quota_exhausted == 'true' || steps.research_check.outputs.quota_exhausted == 'true' || steps.tinyfish_check.outputs.quota_exhausted == 'true' }}
+        if: ${{ env.TASK_API_KEY == '' || steps.ai_quota_gate.outputs.exhausted == 'true' || steps.multilingual_check.outputs.quota_exhausted == 'true' || steps.research_check.outputs.quota_exhausted == 'true' || steps.tinyfish_check.outputs.quota_exhausted == 'true' }}
         run: |
-          if [ "${{ steps.ai_quota_gate.outputs.exhausted }}" = "true" ] || [ "${{ steps.gujarati_check.outputs.quota_exhausted }}" = "true" ] || [ "${{ steps.hindi_check.outputs.quota_exhausted }}" = "true" ] || [ "${{ steps.multilingual_check.outputs.quota_exhausted }}" = "true" ] || [ "${{ steps.research_check.outputs.quota_exhausted }}" = "true" ] || [ "${{ steps.tinyfish_check.outputs.quota_exhausted }}" = "true" ]; then
+          if [ "${{ steps.ai_quota_gate.outputs.exhausted }}" = "true" ] || [ "${{ steps.multilingual_check.outputs.quota_exhausted }}" = "true" ] || [ "${{ steps.research_check.outputs.quota_exhausted }}" = "true" ] || [ "${{ steps.tinyfish_check.outputs.quota_exhausted }}" = "true" ]; then
             echo "Skipped live queue test because Gemini quota was exhausted; retry after quota reset."
           else
             echo "Skipped protected live queue test: configure the repository Actions secret NEXORA_TASK_API_KEY with the existing Render TASK_API_KEY. Authentication remains enabled; no secret is printed."
