@@ -1,6 +1,7 @@
 const express = require("express");
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const crypto = require("node:crypto");
+const net = require("node:net");
 const { createTaskStore } = require("./task-store");
 const { createTaskWorker } = require("./task-worker");
 
@@ -487,6 +488,31 @@ function evaluateEarningOpportunity(args) {
   };
 }
 
+function isBlockedBrowserHost(hostname) {
+  const host = String(hostname || "").toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  const ipVersion = net.isIP(host);
+  if (ipVersion === 6) return true;
+  if (ipVersion === 4) {
+    const octets = host.split(".").map(Number);
+    const [a, b, c] = octets;
+    return a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+      (a === 192 && b === 88 && c === 99) ||
+      (a === 198 && (b === 18 || b === 19)) ||
+      (a === 198 && b === 51 && c === 100) ||
+      (a === 203 && b === 0 && c === 113);
+  }
+  return host === "localhost" || host.endsWith(".localhost") ||
+    host === "localhost.localdomain" || host.endsWith(".local") ||
+    host.endsWith(".internal") || host.endsWith(".test") ||
+    host.endsWith(".invalid") || host.endsWith(".home.arpa") ||
+    host === "metadata" || host === "metadata.google.internal";
+}
+
 async function runTinyFishAutomation(args) {
   if (!TINYFISH_API_KEY) {
     return { configured: false, error: "TinyFish is not configured on Render. Add TINYFISH_API_KEY in the Render environment to enable browser automation." };
@@ -498,13 +524,7 @@ async function runTinyFishAutomation(args) {
   if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
     throw new Error("Only public HTTP/HTTPS website URLs without embedded credentials are allowed.");
   }
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  const privateHost = host === "localhost" || host.endsWith(".localhost") || host === "::1" ||
-    host === "0.0.0.0" || host === "metadata.google.internal" ||
-    /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) ||
-    /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    /^(fc|fd|fe80):/i.test(host);
-  if (privateHost || !goal) throw new Error(privateHost ? "Private or local network targets are not allowed." : "A clear browser automation goal is required.");
+  const privateHost = isBlockedBrowserHost(parsed.hostname);
   const body = { url: parsed.href, goal, browser_profile: args.browserProfile === "stealth" ? "stealth" : "lite", api_integration: "jervis-ai" };
   const response = await fetch("https://agent.tinyfish.ai/v1/automation/run", {
     method: "POST",
@@ -874,4 +894,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, createRateLimiter, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation };
+module.exports = { app, AGENT_TOOLS, createRateLimiter, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost };
