@@ -415,3 +415,24 @@ test("multi-step agent run has a stricter independent rate limit of six per minu
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
+
+
+test("rate limiter caps bucket memory and evicts the oldest entry", () => {
+  const { createRateLimiter } = require("../backend/server");
+  const buckets = new Map();
+  const now = Date.now();
+  for (let i = 0; i < 10000; i++) {
+    buckets.set("ip-" + i, { startedAt: now, count: 1 });
+  }
+  const limiter = createRateLimiter(buckets, 30, "limited");
+  let continued = false;
+  limiter(
+    { ip: "new-ip", socket: { remoteAddress: "127.0.0.1" } },
+    { set() {}, status() { return this; }, json() { return this; } },
+    () => { continued = true; }
+  );
+  assert.equal(continued, true);
+  assert.equal(buckets.size, 10000);
+  assert.equal(buckets.has("ip-0"), false);
+  assert.equal(buckets.has("new-ip"), true);
+});
