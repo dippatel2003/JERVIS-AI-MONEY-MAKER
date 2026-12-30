@@ -182,3 +182,48 @@ test("worker does not record a failure after the task lease is lost", async () =
   assert.equal(failCalls, 0, "a worker without the lease must not record task failure");
   assert.ok(warnings.some(message => message.includes("failure was not recorded")));
 });
+
+
+test("worker discards results when lease renewal throws and ownership is uncertain", async () => {
+  let claimed = false;
+  let resolveExecution;
+  let renewalAttempted;
+  const execution = new Promise(resolve => { resolveExecution = resolve; });
+  const renewal = new Promise(resolve => { renewalAttempted = resolve; });
+  let completeCalls = 0;
+  let failCalls = 0;
+  const warnings = [];
+  const store = {
+    async claimNext() {
+      if (claimed) return null;
+      claimed = true;
+      return { id: "task-renewal-error", task: "Long task", attempts: 1 };
+    },
+    async extendLease() {
+      renewalAttempted();
+      throw new Error("database temporarily unavailable");
+    },
+    async complete() {
+      completeCalls += 1;
+      return { id: "task-renewal-error", status: "succeeded" };
+    },
+    async fail() {
+      failCalls += 1;
+    }
+  };
+  const worker = createTaskWorker({
+    store,
+    leaseSeconds: 60,
+    heartbeatIntervalMs: 5,
+    pollIntervalMs: 1000,
+    execute: async () => execution,
+    logger: { error() {}, warn(...args) { warnings.push(args.join(" ")); } }
+  });
+  worker.start();
+  await renewal;
+  resolveExecution({ ok: true });
+  await worker.stop();
+  assert.equal(completeCalls, 0);
+  assert.equal(failCalls, 0);
+  assert.ok(warnings.some(message => message.includes("ownership is now uncertain")));
+});
