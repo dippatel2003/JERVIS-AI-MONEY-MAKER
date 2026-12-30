@@ -863,11 +863,22 @@ app.post("/agent/run", agentRunRateLimit, async (req, res) => {
       status: error && (error.status || error.statusCode),
       message: diagnostic
     });
-    return res.status(502).json({
+    const providerStatus = Number(error && (error.status || error.statusCode || error.response && error.response.status)) || null;
+    const invalidKey = /API_KEY_INVALID|invalid api key|permission denied|API key not valid/i.test(diagnostic);
+    const quotaExhausted = /quota exceeded|requests per day|generate_content_free_tier_requests|daily quota|daily request limit/i.test(diagnostic);
+    const status = invalidKey ? 401 : quotaExhausted || providerStatus === 429 ? 429 : [502, 503, 504].includes(providerStatus) ? 503 : 502;
+    const userError = invalidKey
+      ? "The AI provider rejected the API key. Check the configured Gemini API key."
+      : quotaExhausted
+        ? "The Gemini request quota is exhausted. Wait for the provider quota to reset or configure another AI provider."
+        : providerStatus === 429
+          ? "The AI provider is temporarily rate-limiting requests. Please wait before trying again."
+          : "NEXORA could not complete this agent run. Please retry later or check the server diagnostics.";
+    return res.status(status).json({
       success: false,
-      error: "Agent run failed. See diagnostic for the provider error.",
+      error: userError,
       diagnostic,
-      providerStatus: error && (error.status || error.statusCode) || null
+      providerStatus
     });
   }
 });
