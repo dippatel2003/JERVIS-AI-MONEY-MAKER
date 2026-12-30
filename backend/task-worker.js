@@ -15,7 +15,18 @@ function createTaskWorker(options = {}) {
   let running = false;
   let loopPromise = null;
 
-  const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+  let pollTimer = null;
+  let wakeLoop = null;
+  const wait = milliseconds => new Promise(resolve => {
+    const finish = () => {
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = null;
+      if (wakeLoop === finish) wakeLoop = null;
+      resolve();
+    };
+    wakeLoop = finish;
+    pollTimer = setTimeout(finish, milliseconds);
+  });
 
   async function loop() {
     if (running) return;
@@ -103,6 +114,9 @@ function createTaskWorker(options = {}) {
 
   async function stop() {
     stopped = true;
+    // Wake an idle poll immediately instead of making shutdown wait for the
+    // full polling interval. An in-flight task is still allowed to settle.
+    if (wakeLoop) wakeLoop();
     if (loopPromise) await loopPromise;
   }
 
