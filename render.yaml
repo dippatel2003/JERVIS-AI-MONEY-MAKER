@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: nexora-money-ai
+    name: nexora-agent
     runtime: node
     rootDir: .
     buildCommand: npm install
