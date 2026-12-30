@@ -96,7 +96,7 @@ app.get("/health", (_req, res) => res.status(200).json({
   aiConfigured: Boolean(API_KEY),
   tinyfishConfigured: Boolean(TINYFISH_API_KEY),
   model: MODEL_NAME,
-  taskStoreConfigured: Boolean(process.env.DATABASE_URL && process.env.TASK_API_KEY),
+  taskStoreConfigured: Boolean(process.env.DATABASE_URL && (process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY)),
   taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true" && Boolean(process.env.DATABASE_URL)
 }));
 
