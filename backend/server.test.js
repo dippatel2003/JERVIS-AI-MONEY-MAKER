@@ -382,6 +382,25 @@ test("agent exposes the read-only TinyFish browser tool with required URL and go
 
 
 
+test("TinyFish browser target filter blocks private, reserved and local hosts", () => {
+  const { isBlockedBrowserHost } = require("../backend/server");
+  const blocked = [
+    "localhost", "api.localhost", "router.local", "service.internal",
+    "test.example.test", "metadata.google.internal", "home.home.arpa",
+    "0.1.2.3", "10.0.0.1", "100.64.0.1", "127.0.0.1",
+    "169.254.169.254", "172.16.0.1", "172.31.255.255",
+    "192.0.0.8", "192.0.2.1", "192.88.99.1", "192.168.1.1",
+    "198.18.0.1", "198.19.255.254", "198.51.100.1",
+    "203.0.113.1", "224.0.0.1", "255.255.255.255",
+    "::", "::1", "[fe80::1]", "fd00::1", "::ffff:127.0.0.1"
+  ];
+  for (const host of blocked) {
+    assert.equal(isBlockedBrowserHost(host), true, host + " should be blocked");
+  }
+  assert.equal(isBlockedBrowserHost("8.8.8.8"), false);
+  assert.equal(isBlockedBrowserHost("example.com"), false);
+});
+
 test("multi-step agent run has a stricter independent rate limit of six per minute", async () => {
   const { app } = require("../backend/server");
   const server = app.listen(0, "127.0.0.1");
