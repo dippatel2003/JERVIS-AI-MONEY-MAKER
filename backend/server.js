@@ -327,6 +327,10 @@ function validateAudioPayload(audioBase64, mimeType) {
     return { valid: false, error: "Unsupported audio format. Use WebM, WAV, MP3, MP4/M4A, OGG, AAC, or FLAC." };
   }
   const data = audioBase64.trim().replace(/^data:[^,]+;base64,/i, "");
+  // Reject oversized payloads before regex validation to avoid expensive scans of attacker-sized strings.
+  if (data.length > Math.ceil(MAX_AUDIO_BYTES * 4 / 3) + 4) {
+    return { valid: false, error: "Audio is too large. Maximum size is 8 MB." };
+  }
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data)) {
     return { valid: false, error: "Audio data must be valid base64." };
   }
