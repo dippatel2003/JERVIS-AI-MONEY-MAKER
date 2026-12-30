@@ -857,7 +857,7 @@ const AGENT_TOOLS = [{
 
 // Multi-step agent: creates a plan, invokes safe tools when useful, and returns
 // a final result with an execution log. External actions remain confirmation-gated.
-app.post("/agent/run", agentRunRateLimit, async (req, res) => {
+app.post("/agent/run", agentRunRateLimit, requireTaskApiKey, async (req, res) => {
   const task = validateTask(req, res);
   if (!task) return;
   let research = null;
@@ -1045,7 +1045,10 @@ if (require.main === module) {
           execute: async task => {
             const response = await fetch(`http://127.0.0.1:${PORT}/agent/run`, {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY || ""}`
+              },
               body: JSON.stringify({ task: task.task }),
               signal: AbortSignal.timeout(840000)
             });
