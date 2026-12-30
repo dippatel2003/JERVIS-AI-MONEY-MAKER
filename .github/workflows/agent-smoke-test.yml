@@ -264,8 +264,8 @@ jobs:
           exit 1
 
 
-      - name: Verify authenticated live approval and rejection
-        if: ${{ env.TASK_API_KEY != '' && steps.ai_quota_gate.outputs.exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true' && steps.tinyfish_check.outputs.quota_exhausted != 'true' }}
+      - name: Verify authenticated live approval and rejection without Gemini
+        if: ${{ env.TASK_API_KEY != '' }}
         run: |
           set -euo pipefail
           base="https://jervis-ai-money-maker-1.onrender.com"
@@ -285,44 +285,30 @@ jobs:
             jq -er '.task.id' "$suffix-create.json"
           }
 
-          approve_id=$(create_task approve "Return exactly NEXORA_APPROVAL_APPROVED and nothing else.")
-          jq -e '.task.approvalStatus == "pending"' approve-create.json
+          approve_id=$(create_task approve "This is a provider-independent approval endpoint test. Do not execute external actions.")
+          jq -e '.task.approvalStatus == "pending" and .task.status == "queued"' approve-create.json
           status=$(curl --silent --show-error --max-time 30 \
             -X POST -H "Authorization: Bearer $TASK_API_KEY" \
             -H "Content-Type: application/json" -d '{}' \
             -o approve-response.json -w '%{http_code}' "$base/agent/tasks/$approve_id/approve")
           test "$status" = "200"
-          echo "Authenticated approve endpoint returned HTTP 200."
-          for attempt in $(seq 1 36); do
-            status=$(curl --silent --show-error --max-time 20 \
-              -H "Authorization: Bearer $TASK_API_KEY" \
-              "$base/agent/tasks/$approve_id" -o approve-status.json -w '%{http_code}')
-            test "$status" = "200"
-            state=$(jq -r '.task.status' approve-status.json)
-            echo "Approved task state ($attempt/36): $state"
-            if [ "$state" = "succeeded" ]; then
-              jq -e '.task.result.success == true and (.task.result.response | contains("NEXORA_APPROVAL_APPROVED"))' approve-status.json
-              break
-            fi
-            if [ "$state" = "failed" ]; then cat approve-status.json; exit 1; fi
-            if [ "$attempt" = "36" ]; then cat approve-status.json; exit 1; fi
-            sleep 10
-          done
+          jq -e '.success == true and .approvalStatus == "approved" and .task.approvalStatus == "approved"' approve-response.json
+          echo "Live approval endpoint and persisted approved state passed; Gemini execution is intentionally not part of this check."
 
-          reject_id=$(create_task reject "This task must never execute because it will be rejected.")
-          jq -e '.task.approvalStatus == "pending"' reject-create.json
+          reject_id=$(create_task reject "This task must remain unexecuted because it will be rejected.")
+          jq -e '.task.approvalStatus == "pending" and .task.status == "queued"' reject-create.json
           status=$(curl --silent --show-error --max-time 30 \
             -X POST -H "Authorization: Bearer $TASK_API_KEY" \
             -H "Content-Type: application/json" -d '{}' \
             -o reject-response.json -w '%{http_code}' "$base/agent/tasks/$reject_id/reject")
           test "$status" = "200"
-          echo "Authenticated reject endpoint returned HTTP 200."
+          jq -e '.success == true and .approvalStatus == "rejected" and .task.approvalStatus == "rejected"' reject-response.json
           status=$(curl --silent --show-error --max-time 20 \
             -H "Authorization: Bearer $TASK_API_KEY" \
             "$base/agent/tasks/$reject_id" -o reject-status.json -w '%{http_code}')
           test "$status" = "200"
-          jq -e '.task.approvalStatus == "rejected"' reject-status.json
-          echo "Live approval integration passed: approved task executed; rejected task remained unexecuted."
+          jq -e '.task.approvalStatus == "rejected" and .task.status == "queued"' reject-status.json
+          echo "Live rejection endpoint and persisted rejected state passed; rejected task remains queued but ineligible for worker claim."
 
       - name: Explain skipped live queue test when credential is not configured
         if: ${{ env.TASK_API_KEY == '' || steps.ai_quota_gate.outputs.exhausted == 'true' || steps.multilingual_check.outputs.quota_exhausted == 'true' || steps.research_check.outputs.quota_exhausted == 'true' || steps.tinyfish_check.outputs.quota_exhausted == 'true' }}
