@@ -524,7 +524,7 @@ function isBlockedIPv6Address(address) {
     ].join("."));
   }
   // Permit only global-unicast space (2000::/3), then exclude special-use ranges.
-  if (!prefix(0x20000000000000000000000000000000n, 3n)) return true;
+  if (!prefix(0x20000000000000000000000000000000n, 3)) return true;
   if (prefix(0x20010db8000000000000000000000000n, 32)) return true; // documentation
   if (prefix(0x20010000000000000000000000000000n, 23)) return true; // IETF special-purpose
   if (prefix(0x20020000000000000000000000000000n, 16)) return true; // 6to4
