@@ -449,6 +449,21 @@ test("TinyFish target validation allows public IPv4 DNS and blocks unresolved ho
   assert.equal(await isBlockedBrowserTarget("failed.example", failedLookup), true);
 });
 
+test("TinyFish target validation rejects IPv6 DNS answers instead of ignoring AAAA records", async () => {
+  const { isBlockedBrowserTarget } = require("../backend/server");
+  const ipv6OnlyLookup = async (_host, options) => {
+    assert.equal(options.all, true);
+    assert.equal(Object.hasOwn(options, "family"), false);
+    return [{ address: "2001:4860:4860::8888", family: 6 }];
+  };
+  const mixedLookup = async () => [
+    { address: "93.184.216.34", family: 4 },
+    { address: "2001:4860:4860::8888", family: 6 }
+  ];
+  assert.equal(await isBlockedBrowserTarget("ipv6-only.example", ipv6OnlyLookup), true);
+  assert.equal(await isBlockedBrowserTarget("mixed.example", mixedLookup), true);
+});
+
 test("multi-step agent run has a stricter independent rate limit of six per minute", async () => {
   const { app } = require("../backend/server");
   const server = app.listen(0, "127.0.0.1");
