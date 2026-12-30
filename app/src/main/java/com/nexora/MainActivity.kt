@@ -376,10 +376,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             item.optString("action"),
             item.optString("target"),
             item.optString("text"),
-            item.optString("subject")
+            item.optString("subject"),
+            item.optString("taskContext")
         ).joinToString(" ")
         val sensitivePattern = Regex(
-            "(?i)(\\b(pay|payment|pay now|checkout|purchase|buy now|upi|bank transfer|money transfer|send money|transfer money|receive money|accept money|accept payment|collect payment|delete|remove data|erase|wipe|clear data|permanently remove|withdraw money)\\b" +
+            "(?i)(\\b(pay|payment|pay now|checkout|purchase|buy now|upi|bank transfer|money transfer|send money|transfer money|receive money|receive payment|accept money|accept payment|accept transfer|collect payment|collect money|get paid|delete|remove data|erase|wipe|clear data|clear chat|clear conversation|clear history|remove file|delete file|delete account|factory reset|format device|permanently remove|withdraw money|cash out)\\b" +
             "|પૈસા મોકલો|પૈસા ચૂકવો|પૈસા સ્વીકારો|પૈસા મેળવો|ચુકવણી|પેમેન્ટ|ડિલીટ|કાઢી નાખો|મિટાવો|હટાવો" +
             "|भुगतान|पैसे भेजो|पैसे स्वीकार|पैसे प्राप्त|डिलीट|हटाएं|मिटाएं)"
         )
