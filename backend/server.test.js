@@ -379,3 +379,39 @@ test("agent exposes the read-only TinyFish browser tool with required URL and go
   assert.match(tool.description, /never log in/i);
   assert.match(tool.description, /never.*submit forms/i);
 });
+
+
+
+test("multi-step agent run has a stricter independent rate limit of six per minute", async () => {
+  const { app } = require("../backend/server");
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const url = `http://127.0.0.1:${server.address().port}/agent/run`;
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Forwarded-For": "198.51.100.88"
+    };
+    for (let i = 0; i < 6; i++) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({})
+      });
+      assert.equal(response.status, 400);
+    }
+    const limited = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({})
+    });
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get("retry-after")) >= 1);
+    assert.match((await limited.json()).error, /too many agent runs/i);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
