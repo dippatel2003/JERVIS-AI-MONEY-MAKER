@@ -96,7 +96,7 @@ app.get("/health", (_req, res) => res.status(200).json({
   aiConfigured: Boolean(API_KEY),
   tinyfishConfigured: Boolean(TINYFISH_API_KEY),
   model: MODEL_NAME,
-  taskStoreConfigured: Boolean(process.env.DATABASE_URL && process.env.TASK_API_KEY),
+  taskStoreConfigured: Boolean(process.env.DATABASE_URL && (process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY)),
   taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true" && Boolean(process.env.DATABASE_URL)
 }));
 
@@ -634,7 +634,7 @@ const AGENT_TOOLS = [{
 
 // Multi-step agent: creates a plan, invokes safe tools when useful, and returns
 // a final result with an execution log. External actions remain confirmation-gated.
-app.post("/agent/run", aiRateLimit, async (req, res) => {
+app.post("/agent/run", aiRateLimit, requireTaskApiKey, async (req, res) => {
   const task = validateTask(req, res);
   if (!task) return;
   let research = null;
@@ -810,7 +810,10 @@ if (require.main === module) {
           execute: async task => {
             const response = await fetch(`http://127.0.0.1:${PORT}/agent/run`, {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY || ""}`
+              },
               body: JSON.stringify({ task: task.task }),
               signal: AbortSignal.timeout(840000)
             });
