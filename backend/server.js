@@ -58,6 +58,29 @@ function getActionApprovalStore() {
   if (!actionApprovalStoreInstance) actionApprovalStoreInstance = createActionApprovalStore();
   return actionApprovalStoreInstance;
 }
+async function persistPendingActions(pendingActions, store) {
+  const approvalRecords = [];
+  if (!Array.isArray(pendingActions) || pendingActions.length === 0) {
+    return { approvalRecords, approvalPersistenceError: null };
+  }
+  try {
+    if (!store) throw new Error("Persistent approval storage is not configured.");
+    for (const action of pendingActions) {
+      approvalRecords.push(await store.create({
+        action: action.action,
+        target: action.target,
+        payload: { text: action.text || "", subject: action.subject || "" }
+      }));
+    }
+    return { approvalRecords, approvalPersistenceError: null };
+  } catch (error) {
+    return {
+      approvalRecords,
+      approvalPersistenceError: String(error && error.message || "Could not persist action approval.").slice(0, 300)
+    };
+  }
+}
+
 function requireTaskApiKey(req, res, next) {
   const expected = process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY || "";
   const supplied = String(req.get("authorization") || "").replace(/^Bearer\s+/i, "") || String(req.get("x-task-api-key") || "");
@@ -799,23 +822,10 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
     }
     // Persist every generated phone-action proposal so the authenticated
     // approval API can review it. Persistence does not execute the action.
-    const approvalRecords = [];
-    let approvalPersistenceError = null;
-    if (pendingActions.length) {
-      try {
-        const approvalStore = getActionApprovalStore();
-        if (!approvalStore) throw new Error("Persistent approval storage is not configured.");
-        for (const action of pendingActions) {
-          approvalRecords.push(await approvalStore.create({
-            action: action.action,
-            target: action.target,
-            payload: { text: action.text || "", subject: action.subject || "" }
-          }));
-        }
-      } catch (approvalError) {
-        approvalPersistenceError = String(approvalError && approvalError.message || "Could not persist action approval.").slice(0, 300);
-      }
-    }
+    const { approvalRecords, approvalPersistenceError } = await persistPendingActions(
+      pendingActions,
+      pendingActions.length ? getActionApprovalStore() : null
+    );
     return res.status(200).json({
       success: true,
       agent: "NEXORA MULTI-STEP AGENT",
@@ -904,4 +914,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation };
+module.exports = { app, AGENT_TOOLS, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, persistPendingActions };
