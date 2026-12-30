@@ -52,7 +52,7 @@ function getTaskStore() {
   return taskStoreInstance;
 }
 function requireTaskApiKey(req, res, next) {
-  const expected = process.env.TASK_API_KEY || "";
+  const expected = process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY || "";
   const supplied = String(req.get("authorization") || "").replace(/^Bearer\s+/i, "") || String(req.get("x-task-api-key") || "");
   if (!expected) return res.status(503).json({ success: false, error: "Task API is not configured. Set TASK_API_KEY and DATABASE_URL." });
   const a = Buffer.from(supplied);
