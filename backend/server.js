@@ -851,4 +851,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation };
+module.exports = { app, AGENT_TOOLS, createRateLimiter, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation };
