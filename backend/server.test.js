@@ -426,3 +426,32 @@ test("agent execution endpoint requires task API authentication", async () => {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
+
+test("health endpoint recognizes the preferred NEXORA task API key", async () => {
+  const { app } = require("../backend/server");
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  const previousPreferredKey = process.env.NEXORA_TASK_API_KEY;
+  const previousLegacyKey = process.env.TASK_API_KEY;
+  process.env.DATABASE_URL = "postgres://test:test@127.0.0.1:5432/nexora_test";
+  process.env.NEXORA_TASK_API_KEY = "preferred-test-secret";
+  delete process.env.TASK_API_KEY;
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/health`);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.taskStoreConfigured, true);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+    if (previousPreferredKey === undefined) delete process.env.NEXORA_TASK_API_KEY;
+    else process.env.NEXORA_TASK_API_KEY = previousPreferredKey;
+    if (previousLegacyKey === undefined) delete process.env.TASK_API_KEY;
+    else process.env.TASK_API_KEY = previousLegacyKey;
+  }
+});
