@@ -379,3 +379,42 @@ test("agent exposes the read-only TinyFish browser tool with required URL and go
   assert.match(tool.description, /never log in/i);
   assert.match(tool.description, /never.*submit forms/i);
 });
+
+
+test("agent execution endpoint requires task API authentication", async () => {
+  const { app } = require("../backend/server");
+  const previousKey = process.env.NEXORA_TASK_API_KEY;
+  const previousLegacyKey = process.env.TASK_API_KEY;
+  delete process.env.NEXORA_TASK_API_KEY;
+  delete process.env.TASK_API_KEY;
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const url = `http://127.0.0.1:${server.address().port}/agent/run`;
+    const unconfigured = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task: "Calculate 2 + 2" })
+    });
+    assert.equal(unconfigured.status, 503);
+    assert.match((await unconfigured.json()).error, /task api is not configured/i);
+
+    process.env.NEXORA_TASK_API_KEY = "test-only-secret";
+    const unauthorized = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer wrong-secret" },
+      body: JSON.stringify({ task: "Calculate 2 + 2" })
+    });
+    assert.equal(unauthorized.status, 401);
+    assert.match((await unauthorized.json()).error, /invalid task api credentials/i);
+  } finally {
+    if (previousKey === undefined) delete process.env.NEXORA_TASK_API_KEY;
+    else process.env.NEXORA_TASK_API_KEY = previousKey;
+    if (previousLegacyKey === undefined) delete process.env.TASK_API_KEY;
+    else process.env.TASK_API_KEY = previousLegacyKey;
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
