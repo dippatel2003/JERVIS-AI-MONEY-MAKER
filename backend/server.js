@@ -514,7 +514,7 @@ function parseIPv6ToBigInt(value) {
 function isBlockedIPv6Address(address) {
   const value = parseIPv6ToBigInt(address);
   if (value === null) return true;
-  const prefix = (bits, length) => value >> BigInt(128 - length) === bits;
+  const prefix = (bits, length) => value >> BigInt(128 - length) === bits >> BigInt(128 - length);
   // IPv4-mapped IPv6 must inherit the IPv4 denylist.
   if (prefix(0x00000000000000000000ffffn, 96n)) {
     const ipv4 = Number(value & 0xffffffffn);
