@@ -481,6 +481,10 @@ test("TinyFish browser target filter blocks special-use IPv6 ranges", () => {
 
 test("multi-step agent run has a stricter independent rate limit of six per minute", async () => {
   const { app } = require("../backend/server");
+  const previousTaskKey = process.env.NEXORA_TASK_API_KEY;
+  const previousLegacyTaskKey = process.env.TASK_API_KEY;
+  process.env.NEXORA_TASK_API_KEY = "nexora-rate-limit-test-key";
+  delete process.env.TASK_API_KEY;
   const server = app.listen(0, "127.0.0.1");
   try {
     await new Promise((resolve, reject) => {
@@ -490,6 +494,7 @@ test("multi-step agent run has a stricter independent rate limit of six per minu
     const url = `http://127.0.0.1:${server.address().port}/agent/run`;
     const headers = {
       "Content-Type": "application/json",
+      "Authorization": "Bearer nexora-rate-limit-test-key",
       "X-Forwarded-For": "198.51.100.88"
     };
     for (let i = 0; i < 6; i++) {
@@ -510,6 +515,10 @@ test("multi-step agent run has a stricter independent rate limit of six per minu
     assert.match((await limited.json()).error, /too many agent runs/i);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (previousTaskKey === undefined) delete process.env.NEXORA_TASK_API_KEY;
+    else process.env.NEXORA_TASK_API_KEY = previousTaskKey;
+    if (previousLegacyTaskKey === undefined) delete process.env.TASK_API_KEY;
+    else process.env.TASK_API_KEY = previousLegacyTaskKey;
   }
 });
 
