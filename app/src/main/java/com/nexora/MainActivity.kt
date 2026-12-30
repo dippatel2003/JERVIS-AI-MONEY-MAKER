@@ -464,6 +464,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val executionReport = results.joinToString("\n")
             val continuation = if (stopAutomationRequested) {
                 "Phone automation was stopped by the user. No further actions will be proposed in this run."
+            } else if (nextPending.length() > 0) {
+                "Routine phone steps are complete. A sensitive action is paused and needs your explicit approval."
             } else {
                 callBackend(
                     "Continue the user's original task using ONLY these actual Android execution results. " +
