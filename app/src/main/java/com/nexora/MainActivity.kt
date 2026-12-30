@@ -484,7 +484,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     transcript.append("\n\nNEXORA next-step reasoning:\n" + continuation)
                     speak(continuation)
                 }
-                pendingPhoneActions = nextPending
+                if (nextPending.length() > 0) pendingPhoneActions = nextPending
                 showPendingPhoneActions()
             }
         }
