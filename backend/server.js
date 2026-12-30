@@ -797,6 +797,25 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
         return res.status(502).json({ success: false, error: "Agent returned an empty result. Please retry." });
       }
     }
+    // Persist every generated phone-action proposal so the authenticated
+    // approval API can review it. Persistence does not execute the action.
+    const approvalRecords = [];
+    let approvalPersistenceError = null;
+    if (pendingActions.length) {
+      try {
+        const approvalStore = getActionApprovalStore();
+        if (!approvalStore) throw new Error("Persistent approval storage is not configured.");
+        for (const action of pendingActions) {
+          approvalRecords.push(await approvalStore.create({
+            action: action.action,
+            target: action.target,
+            payload: { text: action.text || "", subject: action.subject || "" }
+          }));
+        }
+      } catch (approvalError) {
+        approvalPersistenceError = String(approvalError && approvalError.message || "Could not persist action approval.").slice(0, 300);
+      }
+    }
     return res.status(200).json({
       success: true,
       agent: "NEXORA MULTI-STEP AGENT",
@@ -809,6 +828,8 @@ app.post("/agent/run", aiRateLimit, async (req, res) => {
       researchError,
       toolsUsed: toolLog,
       pendingActions,
+      approvalRecords,
+      approvalPersistenceError,
       model: MODEL_NAME,
       mode: "agent",
       executed: Boolean(research) || toolLog.some(item => item.tool !== "request_phone_action" && item.status === "success"),
