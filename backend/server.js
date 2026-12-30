@@ -489,7 +489,7 @@ function evaluateEarningOpportunity(args) {
 }
 
 function isBlockedBrowserHost(hostname) {
-  const host = String(hostname || "").toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   const ipVersion = net.isIP(host);
   if (ipVersion === 6) return true;
   if (ipVersion === 4) {
