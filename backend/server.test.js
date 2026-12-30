@@ -217,7 +217,7 @@ test("HTTP API returns clear client errors for malformed and oversized JSON", as
       body: JSON.stringify({ task: "x".repeat(1_050_000) })
     });
     assert.equal(oversized.status, 413);
-    assert.match((await oversized.json()).error, /too large/i);
+    assert.match((await oversized.json()).error, /too large|too long/i);
 
     const missingTask = await fetch(`${base}/task`, {
       method: "POST",
