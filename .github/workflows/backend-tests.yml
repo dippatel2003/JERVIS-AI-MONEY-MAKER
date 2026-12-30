@@ -2,9 +2,9 @@ name: NEXORA Backend Tests
 
 on:
   push:
-    branches: ["main", "feature/**"]
+    branches: ["main", "feature/**", "nexora/**"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "nexora/**"]
   workflow_dispatch:
 
 jobs:
