@@ -34,6 +34,24 @@ test("Gemini retry wrapper does not retry permanent client errors", async () => 
   assert.equal(attempts, 1);
 });
 
+test("Gemini per-minute throttling is retried and can recover", async () => {
+  const { generateContentWithRetry } = require("../backend/server");
+  let attempts = 0;
+  let waits = 0;
+  const result = await generateContentWithRetry(async () => {
+    attempts += 1;
+    if (attempts === 1) {
+      const error = new Error("Quota exceeded for metric: generate_content_free_tier_requests, limit: 15, description: Generate content requests per minute limit exceeded");
+      error.status = 429;
+      throw error;
+    }
+    return { ok: true };
+  }, { maxAttempts: 2, wait: async () => { waits += 1; } });
+  assert.deepEqual(result, { ok: true });
+  assert.equal(attempts, 2);
+  assert.equal(waits, 1);
+});
+
 test("Gemini daily quota exhaustion fails immediately without retrying", async () => {
   const { generateContentWithRetry } = require("../backend/server");
   let attempts = 0;
