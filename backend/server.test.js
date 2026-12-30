@@ -568,3 +568,46 @@ test("approval and rejection HTTP routes require task API authentication", async
     else process.env.NEXORA_TASK_API_KEY = previousNexora;
   }
 });
+
+
+test("voice transcription accepts supported audio formats and valid base64", () => {
+  const { validateAudioPayload } = require("../backend/server");
+  const result = validateAudioPayload(Buffer.from("hello audio").toString("base64"), "audio/webm;codecs=opus");
+  assert.equal(result.valid, true);
+  assert.equal(result.mimeType, "audio/webm");
+  assert.equal(result.sizeBytes, 11);
+});
+
+test("voice transcription rejects missing, malformed, and unsupported audio", () => {
+  const { validateAudioPayload } = require("../backend/server");
+  assert.equal(validateAudioPayload("", "audio/webm").valid, false);
+  assert.match(validateAudioPayload("not base64!", "audio/webm").error, /valid base64/i);
+  assert.match(validateAudioPayload(Buffer.from("x").toString("base64"), "application/pdf").error, /unsupported audio/i);
+});
+
+test("voice transcription rejects audio larger than 8 MB", () => {
+  const { validateAudioPayload } = require("../backend/server");
+  const oversized = Buffer.alloc(8 * 1024 * 1024 + 1).toString("base64");
+  assert.match(validateAudioPayload(oversized, "audio/webm").error, /maximum size is 8 MB/i);
+});
+
+test("voice transcription HTTP endpoint validates requests before calling Gemini", async () => {
+  const { app } = require("../backend/server");
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const response = await fetch(`${base}/voice/transcribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "198.51.100.171" },
+      body: JSON.stringify({ audioBase64: "not base64!", mimeType: "audio/webm" })
+    });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /valid base64/i);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
