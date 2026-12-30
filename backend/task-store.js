@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS nexora_agent_tasks (
   finished_at TIMESTAMPTZ
 );
 ALTER TABLE nexora_agent_tasks ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
-ALTER TABLE nexora_agent_tasks ADD COLUMN IF NOT EXISTS approval_status TEXT NOT NULL DEFAULT 'pending';
+ALTER TABLE nexora_agent_tasks ADD COLUMN IF NOT EXISTS approval_status TEXT NOT NULL DEFAULT 'approved';
+ALTER TABLE nexora_agent_tasks ALTER COLUMN approval_status SET DEFAULT 'approved';
 ALTER TABLE nexora_agent_tasks ADD COLUMN IF NOT EXISTS approval_decided_at TIMESTAMPTZ;
 DO $approval_constraint$
 BEGIN
@@ -115,19 +116,20 @@ function createTaskStore(options = {}) {
     if (idempotencyKey && (idempotencyKey.length > 200 || /[\r\n]/.test(idempotencyKey))) {
       throw new Error("idempotencyKey must be 1 to 200 characters without line breaks.");
     }
+    const approvalStatus = options.requiresApproval === true ? "pending" : "approved";
     const id = randomUUID();
     const result = idempotencyKey
       ? await pool.query(
-          `INSERT INTO nexora_agent_tasks (id, task, scheduled_at, max_attempts, idempotency_key)
-           VALUES ($1, $2, $3, $4, $5)
+          `INSERT INTO nexora_agent_tasks (id, task, scheduled_at, max_attempts, idempotency_key, approval_status, approval_decided_at)
+           VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6 = 'approved' THEN NOW() ELSE NULL END)
            ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
            RETURNING *`,
-          [id, text, scheduledAt.toISOString(), maxAttempts, idempotencyKey]
+          [id, text, scheduledAt.toISOString(), maxAttempts, idempotencyKey, approvalStatus]
         )
       : await pool.query(
-          `INSERT INTO nexora_agent_tasks (id, task, scheduled_at, max_attempts)
-           VALUES ($1, $2, $3, $4) RETURNING *`,
-          [id, text, scheduledAt.toISOString(), maxAttempts]
+          `INSERT INTO nexora_agent_tasks (id, task, scheduled_at, max_attempts, approval_status, approval_decided_at)
+           VALUES ($1, $2, $3, $4, $5, CASE WHEN $5 = 'approved' THEN NOW() ELSE NULL END) RETURNING *`,
+          [id, text, scheduledAt.toISOString(), maxAttempts, approvalStatus]
         );
     if (result.rows[0]) return publicTask(result.rows[0]);
     const existing = await pool.query(
