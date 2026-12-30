@@ -473,8 +473,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "If more phone interaction is required, create the next small batch of request_phone_action proposals. " +
                         "Do not claim a proposed action has run. Stop when the task is complete or user input is required. " +
                         "Do not send messages, submit forms, make purchases, pay, delete data, or trade automatically. " +
-                        "Payment, receipt/acceptance of money, and data deletion always require explicit user approval.\\n\\n" +
-                        "ANDROID EXECUTION RESULTS:\\n" + executionReport,
+                        "Payment, receipt/acceptance of money, and data deletion always require explicit user approval.\n\n" +
+                        "ANDROID EXECUTION RESULTS:\n" + executionReport,
                     "/agent/run"
                 )
             }
