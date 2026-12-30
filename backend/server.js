@@ -542,7 +542,7 @@ async function runTinyFishAutomation(args) {
   if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
     throw new Error("Only public HTTP/HTTPS website URLs without embedded credentials are allowed.");
   }
-  const privateHost = isBlockedBrowserHost(parsed.hostname);
+  const privateHost = await isBlockedBrowserTarget(parsed.hostname);
   if (privateHost || !goal) throw new Error(privateHost ? "Private, reserved, or local network targets are not allowed." : "A clear browser automation goal is required.");
   const body = { url: parsed.href, goal, browser_profile: args.browserProfile === "stealth" ? "stealth" : "lite", api_integration: "jervis-ai" };
   const response = await fetch("https://agent.tinyfish.ai/v1/automation/run", {
