@@ -15,6 +15,7 @@ app.use(express.json({ limit: "1mb" }));
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 30;
 const AGENT_RUN_RATE_LIMIT_MAX_REQUESTS = 6;
+const MAX_RATE_LIMIT_BUCKETS = 10000;
 const requestBuckets = new Map();
 const agentRunRequestBuckets = new Map();
 function createRateLimiter(buckets, maxRequests, errorMessage) {
@@ -32,9 +33,14 @@ function createRateLimiter(buckets, maxRequests, errorMessage) {
       return res.status(429).json({ success: false, error: errorMessage });
     }
     bucket.count += 1;
-    if (buckets.size > 10000) {
+    if (buckets.size > MAX_RATE_LIMIT_BUCKETS) {
+      // Remove expired entries first, then evict oldest entries to keep memory bounded.
       for (const [ip, entry] of buckets) {
         if (now - entry.startedAt >= RATE_LIMIT_WINDOW_MS) buckets.delete(ip);
+        if (buckets.size <= MAX_RATE_LIMIT_BUCKETS) break;
+      }
+      while (buckets.size > MAX_RATE_LIMIT_BUCKETS) {
+        buckets.delete(buckets.keys().next().value);
       }
     }
     next();
