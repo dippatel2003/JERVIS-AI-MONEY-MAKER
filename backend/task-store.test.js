@@ -264,12 +264,17 @@ test("task store rejects oversized or multiline idempotency keys", async () => {
 
 test("task store cancels queued tasks but never claims a running task was stopped", async () => {
   const calls = [];
+  let cancellationUpdateCount = 0;
   const pool = {
     async query(sql, params) {
       if (sql === SCHEMA_SQL) return { rows: [] };
       calls.push({ sql, params });
       if (sql.includes("SET status = 'cancelled'")) {
-        return { rows: [fakeRow({ status: "cancelled", finished_at: new Date("2026-12-30T00:00:00Z") })] };
+        cancellationUpdateCount += 1;
+        if (cancellationUpdateCount === 1) {
+          return { rows: [fakeRow({ status: "cancelled", finished_at: new Date("2026-12-30T00:00:00Z") })] };
+        }
+        return { rows: [] };
       }
       if (sql.includes("SELECT * FROM nexora_agent_tasks")) {
         return { rows: [fakeRow({ status: "running" })] };
