@@ -240,11 +240,25 @@ function createTaskStore(options = {}) {
     return publicTask(updated.rows[0]);
   }
 
+  async function cancel(id) {
+    await initialize();
+    const updated = await pool.query(
+      `UPDATE nexora_agent_tasks
+       SET status = 'cancelled', lease_until = NULL, updated_at = NOW(), finished_at = NOW()
+       WHERE id = $1 AND status = 'queued' RETURNING *`,
+      [id]
+    );
+    if (updated.rows[0]) return { cancelled: true, task: publicTask(updated.rows[0]) };
+    const existing = await get(id);
+    if (!existing) return { cancelled: false, reason: "not_found", task: null };
+    return { cancelled: false, reason: existing.status === "running" ? "already_running" : "not_queued", task: existing };
+  }
+
   async function close() {
     if (pool && typeof pool.end === "function") await pool.end();
   }
 
-  return { initialize, enqueue, get, list, claimNext, extendLease, complete, fail, close };
+  return { initialize, enqueue, get, list, claimNext, extendLease, complete, fail, cancel, close };
 }
 
 module.exports = { createTaskStore, publicTask, SCHEMA_SQL };
