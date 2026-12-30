@@ -449,8 +449,8 @@ test("TinyFish target validation allows public IPv4 DNS and blocks unresolved ho
   assert.equal(await isBlockedBrowserTarget("failed.example", failedLookup), true);
 });
 
-test("TinyFish target validation rejects IPv6 DNS answers instead of ignoring AAAA records", async () => {
-  const { isBlockedBrowserTarget } = require("../backend/server");
+test("TinyFish target validation allows public IPv6 and mixed public DNS answers", async () => {
+  const { isBlockedBrowserTarget, isBlockedBrowserHost } = require("../backend/server");
   const ipv6OnlyLookup = async (_host, options) => {
     assert.equal(options.all, true);
     assert.equal(Object.hasOwn(options, "family"), false);
@@ -460,8 +460,23 @@ test("TinyFish target validation rejects IPv6 DNS answers instead of ignoring AA
     { address: "93.184.216.34", family: 4 },
     { address: "2001:4860:4860::8888", family: 6 }
   ];
-  assert.equal(await isBlockedBrowserTarget("ipv6-only.example", ipv6OnlyLookup), true);
-  assert.equal(await isBlockedBrowserTarget("mixed.example", mixedLookup), true);
+  assert.equal(isBlockedBrowserHost("2001:4860:4860::8888"), false);
+  assert.equal(await isBlockedBrowserTarget("ipv6-only.example", ipv6OnlyLookup), false);
+  assert.equal(await isBlockedBrowserTarget("mixed.example", mixedLookup), false);
+});
+
+test("TinyFish browser target filter blocks special-use IPv6 ranges", () => {
+  const { isBlockedBrowserHost } = require("../backend/server");
+  const blocked = [
+    "::", "::1", "fe80::1", "fd00::1", "ff02::1",
+    "2001:db8::1", "2001:0::1", "2002::1",
+    "::ffff:127.0.0.1", "::ffff:10.0.0.1"
+  ];
+  for (const host of blocked) {
+    assert.equal(isBlockedBrowserHost(host), true, host + " should be blocked");
+  }
+  assert.equal(isBlockedBrowserHost("2001:4860:4860::8888"), false);
+  assert.equal(isBlockedBrowserHost("2606:4700:4700::1111"), false);
 });
 
 test("multi-step agent run has a stricter independent rate limit of six per minute", async () => {
