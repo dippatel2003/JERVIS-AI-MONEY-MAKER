@@ -515,7 +515,7 @@ function isBlockedBrowserHost(hostname) {
 }
 
 async function isBlockedBrowserTarget(hostname, lookup = dns.lookup) {
-  const host = String(hostname || "").toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (isBlockedBrowserHost(host)) return true;
   // Resolve IPv4 records before handing a hostname to the external browser.
   // Reject the whole target if any returned address is private/reserved, or if
