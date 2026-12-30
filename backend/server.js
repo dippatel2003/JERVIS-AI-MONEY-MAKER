@@ -489,10 +489,52 @@ function evaluateEarningOpportunity(args) {
   };
 }
 
+function parseIPv6ToBigInt(value) {
+  let address = String(value || "").toLowerCase().split("%")[0];
+  if (address.includes(".")) {
+    const lastColon = address.lastIndexOf(":");
+    if (lastColon < 0) return null;
+    const ipv4 = address.slice(lastColon + 1).split(".").map(Number);
+    if (ipv4.length !== 4 || ipv4.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return null;
+    const high = ((ipv4[0] << 8) | ipv4[1]).toString(16);
+    const low = ((ipv4[2] << 8) | ipv4[3]).toString(16);
+    address = address.slice(0, lastColon + 1) + high + ":" + low;
+  }
+  const halves = address.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - left.length - right.length;
+  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
+  const groups = halves.length === 1 ? left : [...left, ...Array(missing).fill("0"), ...right];
+  if (groups.length !== 8 || groups.some(group => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+  return groups.reduce((result, group) => (result << 16n) | BigInt("0x" + group), 0n);
+}
+
+function isBlockedIPv6Address(address) {
+  const value = parseIPv6ToBigInt(address);
+  if (value === null) return true;
+  const prefix = (bits, length) => value >> BigInt(128 - length) === bits;
+  // IPv4-mapped IPv6 must inherit the IPv4 denylist.
+  if (prefix(0x00000000000000000000ffffn, 96n)) {
+    const ipv4 = Number(value & 0xffffffffn);
+    return isBlockedBrowserHost([
+      (ipv4 >>> 24) & 255, (ipv4 >>> 16) & 255,
+      (ipv4 >>> 8) & 255, ipv4 & 255
+    ].join("."));
+  }
+  // Permit only global-unicast space (2000::/3), then exclude special-use ranges.
+  if (!prefix(0x20000000000000000000000000000000n, 3n)) return true;
+  if (prefix(0x20010db8000000000000000000000000n, 32n)) return true; // documentation
+  if (prefix(0x20010000000000000000000000000000n, 23n)) return true; // IETF special-purpose
+  if (prefix(0x20020000000000000000000000000000n, 16n)) return true; // 6to4
+  return false;
+}
+
 function isBlockedBrowserHost(hostname) {
   const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   const ipVersion = net.isIP(host);
-  if (ipVersion === 6) return true;
+  if (ipVersion === 6) return isBlockedIPv6Address(host);
   if (ipVersion === 4) {
     const octets = host.split(".").map(Number);
     const [a, b, c] = octets;
@@ -517,11 +559,9 @@ function isBlockedBrowserHost(hostname) {
 async function isBlockedBrowserTarget(hostname, lookup = dns.lookup) {
   const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (isBlockedBrowserHost(host)) return true;
-  // Resolve both A and AAAA records before handing a hostname to the
-  // external browser. IPv6 literals are conservatively blocked by
-  // isBlockedBrowserHost; this also rejects IPv6-only and mixed DNS answers
-  // rather than silently ignoring an address family. The browser provider
-  // must still enforce its own network egress policy.
+  // Resolve both A and AAAA records and reject the hostname if any answer is
+  // private, reserved, or local. Public IPv6 global-unicast addresses are allowed;
+  // the browser provider must still enforce its own network egress policy.
   let records;
   try {
     records = await lookup(host, { all: true, verbatim: true });
