@@ -345,9 +345,9 @@ test("new durable tasks remain pending until an explicit approval decision", asy
     async end() {}
   };
   const store = createTaskStore({ pool });
-  const task = await store.enqueue("Prepare a website research report");
+  const task = await store.enqueue("Prepare a website research report", { requiresApproval: true });
   assert.equal(task.approvalStatus, "pending");
-  assert.match(SCHEMA_SQL, /approval_status TEXT NOT NULL DEFAULT 'pending'/);
+  assert.match(SCHEMA_SQL, /approval_status TEXT NOT NULL DEFAULT 'approved'/);
 });
 
 test("approval decisions are persisted once and cannot be overwritten", async () => {
@@ -412,4 +412,40 @@ test("rejecting a task persists rejection and prevents worker execution", async 
   const result = await store.reject("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32");
   assert.equal(result.changed, true);
   assert.equal(result.task.approvalStatus, "rejected");
+});
+
+
+test("user-submitted tasks are approved to start without another prompt", async () => {
+  let insertParams = [];
+  const pool = {
+    async query(sql, params) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      if (sql.includes("INSERT INTO nexora_agent_tasks")) {
+        insertParams = params;
+        return { rows: [fakeRow({ approval_status: "approved", approval_decided_at: new Date() })] };
+      }
+      return { rows: [] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const task = await store.enqueue("Research public websites and prepare a report");
+  assert.equal(task.approvalStatus, "approved");
+  assert.equal(insertParams[4], "approved");
+});
+
+test("tasks explicitly requiring upfront approval remain pending", async () => {
+  const pool = {
+    async query(sql, params) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      if (sql.includes("INSERT INTO nexora_agent_tasks")) {
+        return { rows: [fakeRow({ approval_status: params[4] })] };
+      }
+      return { rows: [] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const task = await store.enqueue("Task requiring upfront authorization", { requiresApproval: true });
+  assert.equal(task.approvalStatus, "pending");
 });
