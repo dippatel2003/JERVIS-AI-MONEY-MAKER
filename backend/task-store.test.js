@@ -262,6 +262,50 @@ test("task store rejects oversized or multiline idempotency keys", async () => {
 });
 
 
+test("task store cancels queued tasks but never claims a running task was stopped", async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, params) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      calls.push({ sql, params });
+      if (sql.includes("SET status = 'cancelled'")) {
+        return { rows: [fakeRow({ status: "cancelled", finished_at: new Date("2026-12-30T00:00:00Z") })] };
+      }
+      if (sql.includes("SELECT * FROM nexora_agent_tasks")) {
+        return { rows: [fakeRow({ status: "running" })] };
+      }
+      return { rows: [] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const id = "c6ad2f31-79d6-4a68-8b63-6d01e7a36b32";
+  const cancelled = await store.cancel(id);
+  assert.equal(cancelled.cancelled, true);
+  assert.equal(cancelled.task.status, "cancelled");
+  assert.match(calls[0].sql, /WHERE id = \$1 AND status = 'queued'/);
+
+  const running = await store.cancel(id);
+  assert.equal(running.cancelled, false);
+  assert.equal(running.reason, "already_running");
+  assert.equal(running.task.status, "running");
+});
+
+test("task store reports missing task when cancellation target does not exist", async () => {
+  const pool = {
+    async query(sql) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      return { rows: [] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const outcome = await store.cancel("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32");
+  assert.equal(outcome.cancelled, false);
+  assert.equal(outcome.reason, "not_found");
+  assert.equal(outcome.task, null);
+});
+
 test("expired task leases cannot be renewed, completed or failed", async () => {
   const calls = [];
   const pool = {
