@@ -382,7 +382,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val sensitivePattern = Regex(
             "(?i)(\\b(pay|payment|pay now|checkout|purchase|buy now|upi|bank transfer|money transfer|send money|transfer money|receive money|receive payment|accept money|accept payment|accept transfer|collect payment|collect money|get paid|delete|remove data|erase|wipe|clear data|clear chat|clear conversation|clear history|remove file|delete file|delete account|factory reset|format device|permanently remove|withdraw money|cash out)\\b" +
             "|પૈસા મોકલો|પૈસા ચૂકવો|પૈસા સ્વીકારો|પૈસા મેળવો|ચુકવણી|પેમેન્ટ|ડિલીટ|કાઢી નાખો|મિટાવો|હટાવો" +
-            "|भुगतान|पैसे भेजो|पैसे स्वीकार|पैसे प्राप्त|डिलीट|हटाएं|मिटाएं)"
+            "|भुगतान|पैसे भेजो|पैसे स्वीकार|पैसे प्राप्त|डिलीट|हटाएं|मिटाएं" +
+            // Common payment, money-receipt, and deletion terms in additional languages.
+            "|pago|pagar|recibir dinero|aceptar pago|eliminar|borrar|suprimir" +
+            "|paiement|payer|recevoir de l'argent|accepter le paiement|supprimer|effacer" +
+            "|pagamento|pagar|receber dinheiro|aceitar pagamento|excluir|apagar" +
+            "|zahlung|bezahlen|geld senden|geld empfangen|geld annehmen|löschen|entfernen" +
+            "|دفع|ادفع|تحويل الأموال|إرسال المال|استلام المال|قبول الدفع|حذف|مسح" +
+            "|оплатить|оплата|перевести деньги|получить деньги|принять платеж|удалить|стереть" +
+            "|付款|支付|转账|收款|接受付款|删除|清除" +
+            "|支払う|支払い|送金|受け取る|入金|削除|消去)"
         )
         return sensitivePattern.containsMatchIn(details)
     }
