@@ -106,7 +106,7 @@ app.get("/", (_req, res) => res.status(200).json({
   agentVersion: "1.1.0",
   status: "online",
   capabilities: ["durable-task-queue", "multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "tinyfish-browser-automation"],
-  endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run", "/agent/tasks", "/agent/tasks/:id/cancel"],
+  endpoints: ["/health", "/task", "/chat", "/agent/plan", "/agent/run", "/agent/tasks", "/agent/tasks/:id/approve", "/agent/tasks/:id/reject", "/agent/tasks/:id/cancel"],
   taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true"
 }));
 
@@ -335,6 +335,34 @@ app.get("/agent/tasks", aiRateLimit, requireTaskApiKey, async (req, res) => {
     return res.status(503).json({ success: false, error: "Could not read persistent tasks." });
   }
 });
+// Explicit user approval is required before the durable worker may execute a task.
+async function handleTaskApproval(req, res, decision) {
+  try {
+    const store = getTaskStore();
+    if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured. Set DATABASE_URL." });
+    const outcome = decision === "approved"
+      ? await store.approve(req.params.id)
+      : await store.reject(req.params.id);
+    if (outcome.changed) {
+      return res.status(200).json({ success: true, approvalStatus: decision, task: outcome.task });
+    }
+    if (outcome.reason === "not_found") {
+      return res.status(404).json({ success: false, error: "Task not found." });
+    }
+    return res.status(409).json({
+      success: false,
+      error: "Task approval has already been decided or the task is no longer pending.",
+      task: outcome.task
+    });
+  } catch (_error) {
+    return res.status(400).json({ success: false, error: "Could not record task approval decision." });
+  }
+}
+app.post("/agent/tasks/:id/approve", aiRateLimit, requireTaskApiKey,
+  (req, res) => handleTaskApproval(req, res, "approved"));
+app.post("/agent/tasks/:id/reject", aiRateLimit, requireTaskApiKey,
+  (req, res) => handleTaskApproval(req, res, "rejected"));
+
 app.post("/agent/tasks/:id/cancel", aiRateLimit, requireTaskApiKey, async (req, res) => {
   try {
     const store = getTaskStore();
