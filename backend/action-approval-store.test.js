@@ -12,6 +12,8 @@ test("action proposal accepts only low-impact allowlisted actions", () => {
 test("action proposal rejects unsupported and high-impact actions", () => {
   assert.throws(() => validateProposal({ action: "purchase", target: "item" }), /unsupported/i);
   assert.throws(() => validateProposal({ action: "compose_email", target: "a@example.com" }), /unsupported/i);
+  assert.throws(() => validateProposal({ action: "open_app", target: "banking-app" }), /allowlist/i);
+
 });
 
 test("action proposal rejects unsafe URLs and oversized payloads", () => {
