@@ -279,7 +279,7 @@ jobs:
           }
 
           approve_id=$(create_task approve "Return exactly NEXORA_APPROVAL_APPROVED and nothing else.")
-          jq -e '.task.status == "pending"' approve-create.json
+          jq -e '.task.approvalStatus == "pending"' approve-create.json
           status=$(curl --silent --show-error --max-time 30 \
             -X POST -H "Authorization: Bearer $TASK_API_KEY" \
             -H "Content-Type: application/json" -d '{}' \
@@ -303,7 +303,7 @@ jobs:
           done
 
           reject_id=$(create_task reject "This task must never execute because it will be rejected.")
-          jq -e '.task.status == "pending"' reject-create.json
+          jq -e '.task.approvalStatus == "pending"' reject-create.json
           status=$(curl --silent --show-error --max-time 30 \
             -X POST -H "Authorization: Bearer $TASK_API_KEY" \
             -H "Content-Type: application/json" -d '{}' \
@@ -314,7 +314,7 @@ jobs:
             -H "Authorization: Bearer $TASK_API_KEY" \
             "$base/agent/tasks/$reject_id" -o reject-status.json -w '%{http_code}')
           test "$status" = "200"
-          jq -e '.task.status == "rejected"' reject-status.json
+          jq -e '.task.approvalStatus == "rejected"' reject-status.json
           echo "Live approval integration passed: approved task executed; rejected task remained unexecuted."
 
       - name: Explain skipped live queue test when credential is not configured
