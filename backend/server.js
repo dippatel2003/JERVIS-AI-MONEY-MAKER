@@ -2,6 +2,7 @@ const express = require("express");
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const crypto = require("node:crypto");
 const { createTaskStore } = require("./task-store");
+const { createActionApprovalStore } = require("./action-approval-store");
 const { createTaskWorker } = require("./task-worker");
 
 const app = express();
@@ -45,11 +46,17 @@ const TINYFISH_API_KEY = process.env.TINYFISH_API_KEY || "";
 const MAX_HISTORY = 16;
 const MAX_TASK_LENGTH = 12000;
 let taskStoreInstance = null;
+let actionApprovalStoreInstance = null;
 let taskWorkerInstance = null;
 function getTaskStore() {
   if (!process.env.DATABASE_URL) return null;
   if (!taskStoreInstance) taskStoreInstance = createTaskStore();
   return taskStoreInstance;
+}
+function getActionApprovalStore() {
+  if (!process.env.DATABASE_URL) return null;
+  if (!actionApprovalStoreInstance) actionApprovalStoreInstance = createActionApprovalStore();
+  return actionApprovalStoreInstance;
 }
 function requireTaskApiKey(req, res, next) {
   const expected = process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY || "";
@@ -328,6 +335,50 @@ app.get("/agent/tasks/:id", aiRateLimit, requireTaskApiKey, async (req, res) => 
 });
 
 
+
+// Durable approval records are separate from execution. Approval never triggers an executor.
+app.post("/agent/actions", aiRateLimit, requireTaskApiKey, async (req, res) => {
+  try {
+    const store = getActionApprovalStore();
+    if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured." });
+    const proposal = await store.create(req.body || {}, req.body && req.body.ttlSeconds);
+    return res.status(201).json({ success: true, proposal, executed: false });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: String(error.message || "Could not create action proposal.").slice(0, 300) });
+  }
+});
+app.get("/agent/actions", aiRateLimit, requireTaskApiKey, async (req, res) => {
+  try {
+    const store = getActionApprovalStore();
+    if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured." });
+    const proposals = await store.list(req.query.status, req.query.limit);
+    return res.status(200).json({ success: true, proposals });
+  } catch (_error) {
+    return res.status(503).json({ success: false, error: "Could not read action proposals." });
+  }
+});
+app.get("/agent/actions/:id", aiRateLimit, requireTaskApiKey, async (req, res) => {
+  try {
+    const store = getActionApprovalStore();
+    if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured." });
+    const proposal = await store.get(req.params.id);
+    return proposal ? res.status(200).json({ success: true, proposal }) : res.status(404).json({ success: false, error: "Action proposal not found." });
+  } catch (_error) {
+    return res.status(400).json({ success: false, error: "Invalid action proposal ID." });
+  }
+});
+app.post("/agent/actions/:id/decision", aiRateLimit, requireTaskApiKey, async (req, res) => {
+  try {
+    const store = getActionApprovalStore();
+    if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured." });
+    const decision = String(req.body && req.body.decision || "");
+    const proposal = await store.decide(req.params.id, decision);
+    return proposal ? res.status(200).json({ success: true, proposal, executionStarted: false })
+      : res.status(409).json({ success: false, error: "Proposal is expired, already decided, or unavailable." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: String(error.message || "Invalid decision.").slice(0, 200) });
+  }
+});
 
 // Safe, deterministic tools available to the agent. No shell, filesystem, trading,
 // messaging, payment, or account-changing tools are exposed.
