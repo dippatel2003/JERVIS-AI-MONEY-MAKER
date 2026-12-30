@@ -587,7 +587,7 @@ test("voice transcription rejects missing, malformed, and unsupported audio", ()
 
 test("voice transcription rejects audio larger than 8 MB", () => {
   const { validateAudioPayload } = require("../backend/server");
-  const oversized = Buffer.alloc(8 * 1024 * 1024 + 1).toString("base64");
+  const oversized = "A".repeat(Math.ceil((8 * 1024 * 1024) * 4 / 3) + 8);
   assert.match(validateAudioPayload(oversized, "audio/webm").error, /maximum size is 8 MB/i);
 });
 
