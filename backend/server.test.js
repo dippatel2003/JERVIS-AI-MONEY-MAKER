@@ -410,6 +410,14 @@ test("agent execution endpoint requires task API authentication", async () => {
     });
     assert.equal(unauthorized.status, 401);
     assert.match((await unauthorized.json()).error, /invalid task api credentials/i);
+
+    const authorizedInvalidTask = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-only-secret" },
+      body: JSON.stringify({})
+    });
+    assert.equal(authorizedInvalidTask.status, 400);
+    assert.match((await authorizedInvalidTask.json()).error, /task/i);
   } finally {
     if (previousKey === undefined) delete process.env.NEXORA_TASK_API_KEY;
     else process.env.NEXORA_TASK_API_KEY = previousKey;
