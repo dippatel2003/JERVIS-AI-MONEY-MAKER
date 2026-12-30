@@ -871,7 +871,7 @@ app.post("/agent/run", agentRunRateLimit, async (req, res) => {
             ? await runTinyFishAutomation(call.args || {})
             : runAgentTool(call.name, call.args || {});
           if (call.name === "request_phone_action" && output.pendingConfirmation) {
-            pendingActions.push({ action: output.action, target: output.target, text: output.text, subject: output.subject });
+            pendingActions.push({ action: output.action, target: output.target, text: output.text, subject: output.subject, taskContext: task.slice(0, 12000) });
           }
           const toolSucceeded = isSuccessfulAgentToolResult(call.name, output);
           toolLog.push({ tool: call.name, status: toolSucceeded ? "success" : "error", output });
