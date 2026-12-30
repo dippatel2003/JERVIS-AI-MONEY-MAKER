@@ -227,3 +227,31 @@ test("worker discards results when lease renewal throws and ownership is uncerta
   assert.equal(failCalls, 0);
   assert.ok(warnings.some(message => message.includes("ownership is now uncertain")));
 });
+
+test("worker stops an idle polling loop immediately", async () => {
+  let claimStarted;
+  const claimed = new Promise(resolve => { claimStarted = resolve; });
+  const store = {
+    async claimNext() {
+      claimStarted();
+      return null;
+    },
+    async extendLease() { return true; },
+    async complete() { return null; },
+    async fail() { return null; }
+  };
+  const worker = createTaskWorker({
+    store,
+    pollIntervalMs: 5000,
+    execute: async () => null,
+    logger: { error() {}, warn() {} }
+  });
+  worker.start();
+  await claimed;
+  const stopped = await Promise.race([
+    worker.stop().then(() => true),
+    new Promise(resolve => setTimeout(() => resolve(false), 100))
+  ]);
+  assert.equal(stopped, true, "idle shutdown should not wait for the five-second poll interval");
+  assert.equal(worker.isRunning(), false);
+});
