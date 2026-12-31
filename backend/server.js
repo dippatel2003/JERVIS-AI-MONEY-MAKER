@@ -671,7 +671,7 @@ function isDisallowedBrowserGoal(goal) {
   if (!value) return true;
   // Block explicit requests for state-changing or account-sensitive browser actions.
   // This is a second server-side guard; the tool description remains read-only too.
-  return /\\b(?:log\\s*in|sign\\s*in|sign\\s*up|create\\s+account|register|submit\\s+(?:the\\s+)?(?:form|application|order|task|response)|send\\s+(?:a\\s+)?(?:message|email|sms)|purchase|buy(?:\\s+now)?|checkout|(?:make|complete|process)\\s+(?:a\\s+)?payment|pay\\s+(?:the\\s+)?(?:invoice|bill|order)|transfer\\s+(?:money|funds)|place\\s+(?:a\\s+)?trade|trade\\s+(?:stocks?|shares?|crypto)|delete\\s+(?:data|account|file)|remove\\s+(?:data|account|file)|change\\s+(?:account|password|profile|settings)|update\\s+(?:account|password|profile|settings)|accept\\s+(?:an?\\s+)?(?:offer|task|invitation))\\b/i.test(value);
+  return /\b(?:log\s*in|sign\s*in|sign\s*up|create\s+account|register|submit\s+(?:the\s+)?(?:form|application|order|task|response)|send\s+(?:a\s+)?(?:message|email|sms)|purchase|buy(?:\s+now)?|checkout|(?:make|complete|process)\s+(?:a\s+)?payment|pay\s+(?:the\s+)?(?:invoice|bill|order)|transfer\s+(?:money|funds)|place\s+(?:a\s+)?trade|trade\s+(?:stocks?|shares?|crypto)|delete\s+(?:data|account|file)|remove\s+(?:data|account|file)|change\s+(?:account|password|profile|settings)|update\s+(?:account|password|profile|settings)|accept\s+(?:an?\s+)?(?:offer|task|invitation))\b/i.test(value);
 }
 
 async function runTinyFishAutomation(args) {
