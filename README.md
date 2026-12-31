@@ -26,7 +26,7 @@ The agent can invoke:
 - `calculate` — safe arithmetic (+, -, *, /, %, ^, parentheses)
 - `get_current_time` — server UTC time
 - `convert_units` — supported length, mass, volume, and Celsius/Fahrenheit conversions
-- `tinyfish_browser_automation` — public, read-only website browsing and information extraction through TinyFish; no login, credential entry, purchases, payments, trading, message sending, form submission, account changes, or deletion
+- `tinyfish_browser_automation` — website workflows through TinyFish, including public-page research and user-authorized routine login, account creation, form submission, messaging, and ordinary profile updates. The server-side approval guard pauses recognized payments/financial transactions, accepting or receiving money, and data deletion; it does not authorize bypassing CAPTCHA, access controls, or security checks. Browser execution also depends on a configured TinyFish key and provider availability.
 - `request_phone_action` — creates an Android action proposal; the server does not execute phone actions
 - `evaluate_task_policy` — conservatively screens supplied task instructions for explicit task-specific AI/automation permission and disallowed requirements; screening only, never submits work
 - `evaluate_earning_opportunity` — checks whether supplied evidence covers AI permission, India eligibility, payout and minimum withdrawal, and flags prohibited requirements; evidence-presence screening only
@@ -35,7 +35,7 @@ The response includes a plan, final answer, a `toolsUsed` execution log, and gro
 
 ### TinyFish browser integration
 
-TinyFish is configured server-side with `TINYFISH_API_KEY`. The key must remain in the hosting environment and must never be placed in the Android client or exposed in API responses. The agent tool is restricted to public read-only browsing and extraction. The backend validates public HTTP/HTTPS targets and rejects local/private network destinations. A successful tool response reports the provider run ID, status, steps, result, and whether the goal was achieved. This integration is not an account-login or transaction automation feature.
+TinyFish is configured server-side with `TINYFISH_API_KEY`. The key must remain in the hosting environment and must never be placed in the Android client or exposed in API responses. The tool supports public-page research and routine user-authorized website workflows such as login, account creation, form submission, sending messages/emails, and ordinary account updates. Payments/financial transactions, accepting or receiving money, and data deletion are intended to pause for explicit user approval. The current keyword-based approval guard has explicit coverage for English, Gujarati, and Hindi; approval detection for other languages has not yet been verified, so do not use non-English browser goals for consequential actions until multilingual approval coverage is added and tested. Never bypass CAPTCHA, access controls, or security checks. The backend validates public HTTP/HTTPS targets and rejects local/private network destinations. A successful tool response reports the provider run ID, status, steps, result, and whether the goal was achieved. This integration does not provide direct access to Gmail, banking, broker, or payment APIs.
 
 ## Configuration
 
@@ -65,7 +65,7 @@ The Android app can schedule recurring AI checks with WorkManager. Tasks repeat 
 
 ## Safety and current limits
 
-NEXORA does not have direct Gmail inbox access, broker or payment account access, automatic messaging-send, trading, purchasing, or account-change capabilities. TinyFish is limited to public read-only browsing and extraction. Phone UI actions are proposals for the Android app and require explicit user approval. The persistent server-side queue can execute AI pipeline tasks, but a queued or running task is not proof of completion; clients must check the persisted status and result. Fully unattended control of a user's phone or sensitive accounts is not implemented.
+NEXORA does not have direct Gmail inbox, broker, or payment-account API connectors and never autonomously places trades. TinyFish can perform user-authorized routine website workflows, but its keyword-based financial/deletion approval guard currently has explicit English, Gujarati, and Hindi coverage only; consequential non-English browser actions are not yet verified. Phone UI actions are proposals for the Android app and require explicit user approval. The persistent server-side queue can execute AI pipeline tasks, but a queued or running task is not proof of completion; clients must check the persisted status and result. Fully unattended control of a user's phone or sensitive accounts is not implemented.
 
 ## AI-permitted digital task screening
 
