@@ -518,7 +518,7 @@ test("TinyFish browser target filter blocks special-use IPv6 ranges", () => {
   assert.equal(isBlockedBrowserHost("2606:4700:4700::1111"), false);
 });
 
-test("multi-step agent run has a stricter independent rate limit of six per minute", async () => {
+test("multi-step agent run has a independent rate limit of thirty per minute", async () => {
   const { app } = require("../backend/server");
   const previousTaskKey = process.env.TASK_API_KEY;
   const previousNexoraKey = process.env.NEXORA_TASK_API_KEY;
@@ -536,7 +536,7 @@ test("multi-step agent run has a stricter independent rate limit of six per minu
       "Authorization": "Bearer nexora-test-only-key",
       "X-Forwarded-For": "198.51.100.88"
     };
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 30; i++) {
       const response = await fetch(url, {
         method: "POST",
         headers,
