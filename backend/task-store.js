@@ -267,16 +267,23 @@ function createTaskStore(options = {}) {
       throw new Error("A valid task attempt number is required to fail a claimed task.");
     }
     const message = String(error || "Task execution failed.").slice(0, 2000);
+    // A daily provider quota is not a failed user task. Put it back in the
+    // queue for a long cooldown and refund this execution attempt so it can
+    // resume automatically after the provider quota resets.
+    const dailyQuotaExhausted = /quota exceeded|requests per day|daily quota|daily request limit|generate_content_free_tier_requests/i.test(message);
     const updated = await pool.query(
       `UPDATE nexora_agent_tasks
-       SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
-           scheduled_at = CASE WHEN attempts < max_attempts
-             THEN NOW() + (LEAST(300, 5 * POWER(2, GREATEST(0, attempts - 1)))::text || ' seconds')::interval
+       SET status = CASE WHEN $4::boolean OR attempts < max_attempts THEN 'queued' ELSE 'failed' END,
+           attempts = CASE WHEN $4::boolean THEN GREATEST(0, attempts - 1) ELSE attempts END,
+           scheduled_at = CASE
+             WHEN $4::boolean THEN NOW() + INTERVAL '12 hours'
+             WHEN attempts < max_attempts
+               THEN NOW() + (LEAST(300, 5 * POWER(2, GREATEST(0, attempts - 1)))::text || ' seconds')::interval
              ELSE scheduled_at END,
            last_error = $2, lease_until = NULL, updated_at = NOW(),
-           finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW() END
+           finished_at = CASE WHEN $4::boolean OR attempts < max_attempts THEN NULL ELSE NOW() END
        WHERE id = $1 AND status = 'running' AND attempts = $3 AND lease_until > NOW() RETURNING *`,
-      [id, message, attempt]
+      [id, message, attempt, dailyQuotaExhausted]
     );
     return publicTask(updated.rows[0]);
   }
