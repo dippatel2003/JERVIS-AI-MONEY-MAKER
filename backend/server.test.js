@@ -442,6 +442,10 @@ test("TinyFish browser permits routine authorized actions and pauses financial/d
     "Purchase the selected item and complete checkout.",
     "Accept and receive the payout into my wallet.",
     "Transfer funds to the supplier.",
+    "Send ₹500 to the vendor.",
+    "Place an order for the selected item.",
+    "Upgrade to the paid Pro plan.",
+    "Close my account permanently.",
     "Delete the old account and its data."
   ]) assert.equal(getBrowserApprovalRequirement(goal).required, true, goal);
   assert.deepEqual(getBrowserApprovalRequirement("Read the public pricing page and summarize the plans."), { required: false, reason: null });
