@@ -65,6 +65,8 @@ test("task store rejects empty, oversized, invalid-date and invalid-retry tasks"
 
 test("task claim query uses row locks to avoid two workers claiming the same task", () => {
   assert.match(SCHEMA_SQL, /nexora_agent_tasks_due_idx/);
+  assert.match(SCHEMA_SQL, /CREATE INDEX IF NOT EXISTS nexora_agent_tasks_approved_due_idx/);
+  assert.match(SCHEMA_SQL, /WHERE status = 'queued' AND approval_status = 'approved'/);
   assert.match(SCHEMA_SQL, /nexora_agent_tasks_lease_idx/);
   assert.match(require("node:fs").readFileSync(require.resolve("./task-store"), "utf8"), /FOR UPDATE SKIP LOCKED/);
 });
