@@ -316,7 +316,11 @@ jobs:
             -H "Content-Type: application/json" -d '{}' \
             -o reject-response.json -w '%{http_code}' "$base/agent/tasks/$reject_id/reject")
           test "$status" = "200"
-          jq -e '.success == true and .approvalStatus == "rejected" and .task.approvalStatus == "rejected"' reject-response.json
+          if ! jq -e '.success == true and .approvalStatus == "rejected" and .task.approvalStatus == "rejected"' reject-response.json; then
+            echo "Rejection endpoint returned HTTP 200 but an unexpected response body:"
+            cat reject-response.json
+            exit 1
+          fi
           status=$(curl --silent --show-error --max-time 20 \
             -H "Authorization: Bearer $TASK_API_KEY" \
             "$base/agent/tasks/$reject_id" -o reject-status.json -w '%{http_code}')
