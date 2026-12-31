@@ -666,6 +666,14 @@ async function isBlockedBrowserTarget(hostname, lookup = dns.lookup) {
   return records.some(record => !record || isBlockedBrowserHost(record.address));
 }
 
+function isDisallowedBrowserGoal(goal) {
+  const value = String(goal || "").trim();
+  if (!value) return true;
+  // Block explicit requests for state-changing or account-sensitive browser actions.
+  // This is a second server-side guard; the tool description remains read-only too.
+  return /\\b(?:log\\s*in|sign\\s*in|sign\\s*up|create\\s+account|register|submit(?:\\s+(?:the\\s+)?(?:form|application|order|task|response))?|send(?:\\s+(?:a\\s+)?(?:message|email|sms))?|purchase|buy(?:\\s+now)?|checkout|pay(?:ment)?|transfer\\s+(?:money|funds)|place\\s+(?:a\\s+)?trade|trade\\s+(?:stocks?|shares?|crypto)|delete|remove\\s+(?:data|account|file)|change\\s+(?:account|password|profile|settings)|update\\s+(?:account|password|profile|settings)|accept\\s+(?:an?\\s+)?(?:offer|task|invitation))\\b/i.test(value);
+}
+
 async function runTinyFishAutomation(args) {
   if (!TINYFISH_API_KEY) {
     return { configured: false, error: "TinyFish is not configured on Render. Add TINYFISH_API_KEY in the Render environment to enable browser automation." };
@@ -679,6 +687,7 @@ async function runTinyFishAutomation(args) {
   }
   const privateHost = await isBlockedBrowserTarget(parsed.hostname);
   if (privateHost || !goal) throw new Error(privateHost ? "Private, reserved, or local network targets are not allowed." : "A clear browser automation goal is required.");
+  if (isDisallowedBrowserGoal(goal)) throw new Error("This browser action is not allowed. TinyFish is restricted to public, read-only research.");
   const body = { url: parsed.href, goal, browser_profile: args.browserProfile === "stealth" ? "stealth" : "lite", api_integration: "jervis-ai" };
   const response = await fetch("https://agent.tinyfish.ai/v1/automation/run", {
     method: "POST",
@@ -1067,4 +1076,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, isSuccessfulAgentToolResult };
+module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, isDisallowedBrowserGoal, isSuccessfulAgentToolResult };
