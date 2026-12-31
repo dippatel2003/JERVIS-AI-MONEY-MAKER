@@ -76,23 +76,36 @@ function createTaskWorker(options = {}) {
           }
         })();
         try {
-          const result = await execute(task);
-          if (leaseLost) {
+          let result;
+          let executionError = null;
+          try {
+            result = await execute(task);
+          } catch (error) {
+            executionError = error;
+          }
+
+          if (executionError) {
+            const message = String(executionError && executionError.message || executionError || "Task execution failed.");
+            if (leaseLost) {
+              logger.warn("NEXORA task failure was not recorded because this worker no longer owns the lease:", task.id);
+            } else {
+              try {
+                const saved = await store.fail(task.id, message, task.attempts);
+                if (saved === false) logger.warn("NEXORA task failure was not recorded:", task.id);
+              } catch (saveError) {
+                logger.error("NEXORA task failure could not be saved:", saveError && saveError.message || saveError);
+              }
+            }
+          } else if (leaseLost) {
             logger.warn("NEXORA task result discarded because this worker no longer owns the lease:", task.id);
           } else {
-            const saved = await store.complete(task.id, result, task.attempts);
-            if (!saved) logger.warn("NEXORA task completion was not recorded:", task.id);
-          }
-        } catch (error) {
-          const message = String(error && error.message || error || "Task execution failed.");
-          if (leaseLost) {
-            logger.warn("NEXORA task failure was not recorded because this worker no longer owns the lease:", task.id);
-          } else {
+            // Execution succeeded. If persistence fails, do not mark the task as an
+            // execution failure: retrying it could duplicate completed external actions.
             try {
-              const saved = await store.fail(task.id, message, task.attempts);
-              if (saved === false) logger.warn("NEXORA task failure was not recorded:", task.id);
+              const saved = await store.complete(task.id, result, task.attempts);
+              if (!saved) logger.warn("NEXORA task completion was not recorded:", task.id);
             } catch (saveError) {
-              logger.error("NEXORA task failure could not be saved:", saveError && saveError.message || saveError);
+              logger.error("NEXORA task completion could not be saved; the lease will expire for safe recovery:", saveError && saveError.message || saveError);
             }
           }
         } finally {
