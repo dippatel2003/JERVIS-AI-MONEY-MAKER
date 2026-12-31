@@ -1015,9 +1015,9 @@ app.post("/agent/run", agentRunRateLimit, async (req, res) => {
       model: MODEL_NAME,
       mode: "agent",
       executed: Boolean(research) || toolLog.some(item => item.tool !== "request_phone_action" && item.status === "success"),
-      externalActionsExecuted: false,
+      externalActionsExecuted: toolLog.some(item => item.tool === "tinyfish_browser_automation" && item.status === "success"),
       pendingUserConfirmation: pendingActions.length > 0,
-      note: "Grounded web research and safe built-in tools may have executed. Phone actions are proposals only and require Android user approval; no external side effect was executed by the server."
+      note: "Grounded web research and safe built-in tools may have executed. Successful TinyFish runs may have performed the authorized website workflow; phone actions are proposals only and require Android user approval."
     });
   } catch (error) {
     const diagnostic = String(error && error.message ? error.message : error || "Unknown error")
