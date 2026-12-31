@@ -246,7 +246,9 @@ async function groundedWebResearch(task) {
       tools: [{ googleSearch: {} }],
       generationConfig: { temperature: 0.2, maxOutputTokens: 4096 }
     }),
-    signal: AbortSignal.timeout(60000)
+    // Bound optional live research so a slow grounding provider cannot hold the whole agent run.
+    // The agent can continue with its explicit, approval-gated browser-search fallback.
+    signal: AbortSignal.timeout(25000)
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
