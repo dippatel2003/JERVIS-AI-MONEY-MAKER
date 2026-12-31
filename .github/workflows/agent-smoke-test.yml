@@ -32,9 +32,23 @@ jobs:
       - name: Check live backend health
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --max-time 30 \
-            https://jervis-ai-money-maker-1.onrender.com/health \
-            -o health.json
+          status=000
+          for attempt in 1 2 3 4 5; do
+            status=$(curl --silent --show-error --max-time 30 \
+              -w '%{http_code}' \
+              https://jervis-ai-money-maker-1.onrender.com/health \
+              -o health.json || echo 000)
+            if [ "$status" = "200" ]; then break; fi
+            if grep -q "Bad Gateway" health.json 2>/dev/null || [ "$status" = "000" ]; then
+              echo "Render is temporarily unavailable; health retry $attempt/5"
+              sleep 12
+            else
+              break
+            fi
+          done
+          echo "Health HTTP status: $status"
+          cat health.json
+          test "$status" = "200"
           node -e '
             const h = require("./health.json");
             if (h.status !== "ok" || h.aiConfigured !== true) {
