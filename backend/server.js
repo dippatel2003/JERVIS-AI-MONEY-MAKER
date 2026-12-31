@@ -229,7 +229,7 @@ async function generateContentWithRetry(generate, options = {}) {
 }
 
 function isResearchProviderUnavailable(error) {
-  return /\\b429\\b|quota|rate.?limit|resource exhausted/i.test(String(error || ""));
+  return /\b429\b|quota|rate.?limit|resource exhausted/i.test(String(error || ""));
 }
 
 async function groundedWebResearch(task) {
