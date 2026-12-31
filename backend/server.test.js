@@ -385,7 +385,7 @@ test("earning evaluator rejects AI bans in task instructions despite positive pe
 });
 
 
-test("agent exposes the read-only TinyFish browser tool with required URL and goal", () => {
+test("agent exposes the authorized TinyFish browser tool with required URL and goal", () => {
   const { AGENT_TOOLS } = require("./server");
   const declarations = AGENT_TOOLS.flatMap(group => group.functionDeclarations || []);
   const tool = declarations.find(item => item.name === "tinyfish_browser_automation");
@@ -393,9 +393,9 @@ test("agent exposes the read-only TinyFish browser tool with required URL and go
   assert.deepEqual(tool.parameters.required, ["url", "goal"]);
   assert.equal(tool.parameters.properties.url.type, "STRING");
   assert.equal(tool.parameters.properties.goal.type, "STRING");
-  assert.match(tool.description, /read-only/i);
-  assert.match(tool.description, /never log in/i);
-  assert.match(tool.description, /never.*submit forms/i);
+  assert.match(tool.description, /routine login/i);
+  assert.match(tool.description, /form submission/i);
+  assert.match(tool.description, /explicit user approval/i);
 });
 
 
