@@ -270,7 +270,7 @@ function createTaskStore(options = {}) {
     // A daily provider quota is not a failed user task. Put it back in the
     // queue for a long cooldown and refund this execution attempt so it can
     // resume automatically after the provider quota resets.
-    const dailyQuotaExhausted = /quota exceeded|requests per day|daily quota|daily request limit|generate_content_free_tier_requests/i.test(message);
+    const dailyQuotaExhausted = /quota exceeded|requests per day|daily.{0,40}quota|daily request limit|generate_content_free_tier_requests/i.test(message);
     const updated = await pool.query(
       `UPDATE nexora_agent_tasks
        SET status = CASE WHEN $4::boolean OR attempts < max_attempts THEN 'queued' ELSE 'failed' END,
