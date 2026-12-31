@@ -666,12 +666,16 @@ async function isBlockedBrowserTarget(hostname, lookup = dns.lookup) {
   return records.some(record => !record || isBlockedBrowserHost(record.address));
 }
 
-function isDisallowedBrowserGoal(goal) {
+function getBrowserApprovalRequirement(goal) {
   const value = String(goal || "").trim();
-  if (!value) return true;
-  // Block explicit requests for state-changing or account-sensitive browser actions.
-  // This is a second server-side guard; the tool description remains read-only too.
-  return /\b(?:log\s*in|sign\s*in|sign\s*up|create\s+account|register|submit\s+(?:the\s+)?(?:form|application|order|task|response)|send\s+(?:a\s+)?(?:message|email|sms)|purchase|buy(?:\s+now)?|checkout|(?:make|complete|process)\s+(?:a\s+)?payment|pay\s+(?:the\s+)?(?:invoice|bill|order)|transfer\s+(?:money|funds)|place\s+(?:a\s+)?trade|trade\s+(?:stocks?|shares?|crypto)|delete\s+(?:data|account|file)|remove\s+(?:data|account|file)|change\s+(?:account|password|profile|settings)|update\s+(?:account|password|profile|settings)|accept\s+(?:an?\s+)?(?:offer|task|invitation))\b/i.test(value);
+  if (!value) return { required: false, reason: null };
+  if (/\b(?:delete|remove|erase|wipe|destroy)\b.{0,80}\b(?:data|file|folder|account|record|message|email)\b|\b(?:data|file|folder|account|record|message|email)\b.{0,80}\b(?:delete|remove|erase|wipe|destroy)\b/i.test(value)) {
+    return { required: true, reason: "data_deletion" };
+  }
+  if (/\b(?:pay|payment|purchase|buy|checkout|transfer|send|withdraw|deposit|charge|place)\b.{0,80}\b(?:money|funds|payment|invoice|bill|order|transaction|trade|stocks?|shares?|crypto|wallet|bank|upi)\b|\b(?:accept|receive|collect)\b.{0,80}\b(?:money|funds|payment|payout|transfer|transaction)\b/i.test(value)) {
+    return { required: true, reason: "financial_transaction" };
+  }
+  return { required: false, reason: null };
 }
 
 async function runTinyFishAutomation(args) {
@@ -687,8 +691,11 @@ async function runTinyFishAutomation(args) {
   }
   const privateHost = await isBlockedBrowserTarget(parsed.hostname);
   if (privateHost || !goal) throw new Error(privateHost ? "Private, reserved, or local network targets are not allowed." : "A clear browser automation goal is required.");
-  if (isDisallowedBrowserGoal(goal)) throw new Error("This browser action is not allowed. TinyFish is restricted to public, read-only research.");
-  const body = { url: parsed.href, goal, browser_profile: args.browserProfile === "stealth" ? "stealth" : "lite", api_integration: "jervis-ai" };
+  const approval = getBrowserApprovalRequirement(goal);
+  if (approval.required) {
+    return { configured: true, status: "AWAITING_USER_APPROVAL", goalAchieved: false, approvalRequired: true, approvalReason: approval.reason, error: "This action is paused until the user explicitly approves it. No browser action was executed." };
+  }
+  const body = { url: parsed.href, goal, browser_profile: args.browserProfile === "stealth" ? "stealth" : "lite", api_integration: "nexora-ai" };
   const response = await fetch("https://agent.tinyfish.ai/v1/automation/run", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-Key": TINYFISH_API_KEY },
@@ -790,12 +797,12 @@ const AGENT_TOOLS = [{
     },
     {
       name: "tinyfish_browser_automation",
-      description: "Browse public websites and extract public information using the configured TinyFish browser. Read-only research only. Never log in, enter credentials, submit forms, send messages, purchase, pay, trade, delete data, or change accounts. Requires a public HTTP/HTTPS URL and a specific goal.",
+      description: "Use the configured TinyFish browser to complete the user-authorized digital task on a public website. Routine login, account creation, form submission, sending messages or emails, and account changes are allowed within task scope and permissions. Payments or financial transactions, accepting or receiving money, and deleting data require explicit user approval. Never bypass CAPTCHA, access controls, or security checks.",
       parameters: {
         type: "OBJECT",
         properties: {
           url: { type: "STRING", description: "Public website URL beginning with https:// or http://." },
-          goal: { type: "STRING", description: "Specific read-only browsing or public data extraction goal." },
+          goal: { type: "STRING", description: "User-authorized browser task, including routine login, account creation, form submission, messaging, and account updates. Financial transactions, accepting/receiving money, and data deletion require explicit approval." },
           browserProfile: { type: "STRING", enum: ["lite", "stealth"] }
         },
         required: ["url", "goal"]
@@ -891,7 +898,7 @@ app.post("/agent/run", agentRunRateLimit, async (req, res) => {
     const model = genAI.getGenerativeModel({
       model: MODEL_NAME,
       systemInstruction: SYSTEM_INSTRUCTION +
-        "\nYou are NEXORA, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Do not refuse merely because a task is difficult or unfamiliar: persist through the steps, use available tools, try permitted alternatives, and complete safe authorized parts; explain only genuine blockers and never claim success without evidence. This persistence rule never overrides safety, law, privacy, access controls, or required user approval. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. For online digital earning research, reject tasks requiring personal human performance, human-only judgment, voice/photo/video/identity submissions, CAPTCHA solving, fake reviews/ratings/likes, multiple accounts, referral spam, deposits, paid subscriptions, or bypassing eligibility/location/security controls. Never claim AI or automation is permitted unless exact task-specific written instructions explicitly say so. Use evaluate_task_policy and evaluate_earning_opportunity to screen supplied task-specific policy, India eligibility, payout and withdrawal evidence; a candidate result is not independent verification and must never be treated as permission to submit. Never create accounts, accept tasks, contact anyone, spend money, or access banking/payment accounts. Never promise income. If the user clearly asks you to open an allowlisted app, open a URL, search the web, prepare an email draft, tap visible text, enter text, scroll, or go back on the phone, call request_phone_action to create a pending proposal. Never claim it has run until the Android app reports execution after user approval. Use tinyfish_browser_automation only for public, read-only web browsing or extraction; never log in, submit, purchase, pay, trade, send messages, delete data, or change accounts. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no browser, email, file-system, broker, payment, or messaging tool. You may propose only the limited phone actions exposed by request_phone_action; those proposals require explicit approval in the Android app. Never pretend the proposal is execution. For external side effects, prepare the content and request explicit confirmation.",
+        "\nYou are NEXORA, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Do not refuse merely because a task is difficult or unfamiliar: persist through the steps, use available tools, try permitted alternatives, and complete safe authorized parts; explain only genuine blockers and never claim success without evidence. This persistence rule never overrides safety, law, privacy, access controls, or required user approval. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. For online digital earning research, reject tasks requiring personal human performance, human-only judgment, voice/photo/video/identity submissions, CAPTCHA solving, fake reviews/ratings/likes, multiple accounts, referral spam, deposits, paid subscriptions, or bypassing eligibility/location/security controls. Never claim AI or automation is permitted unless exact task-specific written instructions explicitly say so. Use evaluate_task_policy and evaluate_earning_opportunity to screen supplied task-specific policy, India eligibility, payout and withdrawal evidence; a candidate result is not independent verification and must never be treated as permission to submit. Never create accounts, accept tasks, contact anyone, spend money, or access banking/payment accounts. Never promise income. If the user clearly asks you to open an allowlisted app, open a URL, search the web, prepare an email draft, tap visible text, enter text, scroll, or go back on the phone, call request_phone_action to create a pending proposal. Never claim it has run until the Android app reports execution after user approval. Use tinyfish_browser_automation for in-scope user-authorized website tasks, including login, account creation, form filling/submission, sending messages or emails, and routine account changes. Do not pause for approval for these routine actions. Before payments or financial transactions, accepting/receiving money, or deleting data, stop and require explicit user approval; the server-side browser guard will pause those actions. Never bypass CAPTCHA, access controls, or security checks. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no browser, email, file-system, broker, payment, or messaging tool. You may propose only the limited phone actions exposed by request_phone_action; those proposals require explicit approval in the Android app. Never pretend the proposal is execution. For external side effects, prepare the content and request explicit confirmation.",
       tools: AGENT_TOOLS,
       generationConfig: { temperature: 0.2, maxOutputTokens: 4096 }
     });
