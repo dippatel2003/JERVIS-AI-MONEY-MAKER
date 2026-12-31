@@ -121,7 +121,7 @@ test("daily AI quota exhaustion pauses a durable task without consuming its retr
         status: "queued",
         attempts: 0,
         max_attempts: 3,
-        last_error: "The Gemini daily request quota is exhausted.",
+        last_error: "The Gemini request quota is exhausted.",
         scheduled_at: new Date("2026-12-31T18:00:00Z")
       })] };
     },
@@ -130,7 +130,7 @@ test("daily AI quota exhaustion pauses a durable task without consuming its retr
   const store = createTaskStore({ pool });
   const task = await store.fail(
     "c6ad2f31-79d6-4a68-8b63-6d01e7a36b32",
-    "The Gemini daily request quota is exhausted.",
+    "The Gemini request quota is exhausted.",
     1
   );
   assert.match(updateSql, /WHEN \$4::boolean OR attempts < max_attempts THEN 'queued'/);
