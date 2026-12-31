@@ -669,10 +669,10 @@ async function isBlockedBrowserTarget(hostname, lookup = dns.lookup) {
 function getBrowserApprovalRequirement(goal) {
   const value = String(goal || "").trim();
   if (!value) return { required: false, reason: null };
-  if (/\b(?:delete|remove|erase|wipe|destroy)\b.{0,80}\b(?:data|file|folder|account|record|message|email)\b|\b(?:data|file|folder|account|record|message|email)\b.{0,80}\b(?:delete|remove|erase|wipe|destroy)\b/i.test(value)) {
+  if (/\b(?:delete|remove|erase|wipe|destroy|close|terminate)\b.{0,80}\b(?:data|file|folder|account|record|message|email|wallet)\b|\b(?:data|file|folder|account|record|message|email|wallet)\b.{0,80}\b(?:delete|remove|erase|wipe|destroy|close|terminate)\b/i.test(value)) {
     return { required: true, reason: "data_deletion" };
   }
-  if (/\b(?:purchase|buy|checkout)\b|\b(?:pay|payment|transfer|send|withdraw|deposit|charge|place)\b.{0,80}\b(?:money|funds|payment|invoice|bill|order|transaction|trade|stocks?|shares?|crypto|wallet|bank|upi)\b|\b(?:accept|receive|collect)\b.{0,80}\b(?:money|funds|payment|payout|transfer|transaction)\b/i.test(value)) {
+  if (/\b(?:purchase|buy|checkout)\b|\b(?:place|submit)\b.{0,60}\b(?:order|purchase)\b|\b(?:subscribe|upgrade)\b.{0,80}\b(?:paid|premium|pro|plan|subscription)\b|(?:₹|\$|€|£|\b(?:rs\.?|inr|usd|rupees?)\b)\s*\d|\b(?:pay|payment|transfer|send|withdraw|deposit|charge|place)\b.{0,80}\b(?:money|funds|payment|invoice|bill|order|transaction|trade|stocks?|shares?|crypto|wallet|bank|upi|rupees?|currency)\b|\b(?:accept|receive|collect)\b.{0,80}\b(?:money|funds|payment|payout|transfer|transaction)\b/i.test(value)) {
     return { required: true, reason: "financial_transaction" };
   }
   return { required: false, reason: null };
