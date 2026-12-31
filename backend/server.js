@@ -717,13 +717,25 @@ async function runTinyFishAutomation(args) {
     result: payload.result ?? null,
     error: payload.error ?? null,
     goalAchieved: payload.status === "COMPLETED" && Boolean(payload.result) &&
-      !(payload.result && (payload.result.status === "failure" || payload.result.error))
+      !(payload.result && (
+        payload.result.status === "failure" ||
+        payload.result.status === "failed" ||
+        payload.result.status === "error" ||
+        payload.result.success === false ||
+        payload.result.ok === false ||
+        payload.result.completed === false ||
+        payload.result.error
+      ))
   };
 }
 
 function isSuccessfulAgentToolResult(name, output) {
   if (name === "tinyfish_browser_automation") {
-    return Boolean(output && output.status === "COMPLETED" && output.goalAchieved === true);
+    return Boolean(output && output.status === "COMPLETED" && output.goalAchieved === true &&
+      output.result && output.result.success !== false && output.result.ok !== false &&
+      output.result.completed !== false &&
+      !["failure", "failed", "error"].includes(String(output.result.status || "").toLowerCase()) &&
+      !output.result.error);
   }
   return true;
 }
