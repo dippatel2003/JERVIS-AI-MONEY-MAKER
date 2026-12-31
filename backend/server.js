@@ -1075,7 +1075,7 @@ app.use((error, _req, res, _next) => {
 if (require.main === module) {
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`NEXORA AI listening on port ${PORT}; model=${MODEL_NAME}; apiKeyConfigured=${Boolean(API_KEY)}`);
-    if (process.env.TASK_WORKER_ENABLED === "true" && process.env.DATABASE_URL && TASK_API_KEY) {
+    if (process.env.TASK_WORKER_ENABLED === "true" && process.env.DATABASE_URL && getTaskApiKey()) {
       const store = getTaskStore();
       store.initialize().then(() => {
         taskWorkerInstance = createTaskWorker({
