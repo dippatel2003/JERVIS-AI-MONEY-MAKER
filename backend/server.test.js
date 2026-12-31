@@ -515,6 +515,10 @@ test("TinyFish browser target filter blocks special-use IPv6 ranges", () => {
 
 test("multi-step agent run has a stricter independent rate limit of six per minute", async () => {
   const { app } = require("../backend/server");
+  const previousTaskKey = process.env.TASK_API_KEY;
+  const previousNexoraKey = process.env.NEXORA_TASK_API_KEY;
+  process.env.TASK_API_KEY = "nexora-test-only-key";
+  delete process.env.NEXORA_TASK_API_KEY;
   const server = app.listen(0, "127.0.0.1");
   try {
     await new Promise((resolve, reject) => {
@@ -524,6 +528,7 @@ test("multi-step agent run has a stricter independent rate limit of six per minu
     const url = `http://127.0.0.1:${server.address().port}/agent/run`;
     const headers = {
       "Content-Type": "application/json",
+      "Authorization": "Bearer nexora-test-only-key",
       "X-Forwarded-For": "198.51.100.88"
     };
     for (let i = 0; i < 6; i++) {
@@ -544,6 +549,10 @@ test("multi-step agent run has a stricter independent rate limit of six per minu
     assert.match((await limited.json()).error, /too many agent runs/i);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (previousTaskKey === undefined) delete process.env.TASK_API_KEY;
+    else process.env.TASK_API_KEY = previousTaskKey;
+    if (previousNexoraKey === undefined) delete process.env.NEXORA_TASK_API_KEY;
+    else process.env.NEXORA_TASK_API_KEY = previousNexoraKey;
   }
 });
 
@@ -566,6 +575,34 @@ test("rate limiter caps bucket memory and evicts the oldest entry", () => {
   assert.equal(buckets.size, 10000);
   assert.equal(buckets.has("ip-0"), false);
   assert.equal(buckets.has("new-ip"), true);
+});
+
+test("multi-step agent run rejects missing task API credentials before AI execution", async () => {
+  const { app } = require("../backend/server");
+  const previous = process.env.TASK_API_KEY;
+  const previousNexora = process.env.NEXORA_TASK_API_KEY;
+  process.env.TASK_API_KEY = "nexora-test-only-key";
+  delete process.env.NEXORA_TASK_API_KEY;
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/agent/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task: "Run an external browser action." })
+    });
+    assert.equal(response.status, 401);
+    assert.match((await response.json()).error, /invalid task api credentials/i);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (previous === undefined) delete process.env.TASK_API_KEY;
+    else process.env.TASK_API_KEY = previous;
+    if (previousNexora === undefined) delete process.env.NEXORA_TASK_API_KEY;
+    else process.env.NEXORA_TASK_API_KEY = previousNexora;
+  }
 });
 
 // Approval endpoints must reject requests without the configured task API credential.
