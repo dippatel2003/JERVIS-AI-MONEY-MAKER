@@ -52,6 +52,14 @@ test("Gemini per-minute throttling is retried and can recover", async () => {
   assert.equal(waits, 1);
 });
 
+test("research provider quota and rate limits trigger the safe browser fallback", () => {
+  const { isResearchProviderUnavailable } = require("../backend/server");
+  assert.equal(isResearchProviderUnavailable("Web research unavailable (429): quota exceeded"), true);
+  assert.equal(isResearchProviderUnavailable("provider rate limit reached"), true);
+  assert.equal(isResearchProviderUnavailable("resource exhausted"), true);
+  assert.equal(isResearchProviderUnavailable("temporary DNS lookup failure"), false);
+});
+
 test("Gemini daily quota exhaustion fails immediately without retrying", async () => {
   const { generateContentWithRetry } = require("../backend/server");
   let attempts = 0;
