@@ -1083,4 +1083,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, isDisallowedBrowserGoal, isSuccessfulAgentToolResult };
+module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, getBrowserApprovalRequirement, isSuccessfulAgentToolResult };
