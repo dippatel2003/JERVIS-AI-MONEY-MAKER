@@ -428,6 +428,22 @@ test("TinyFish browser target filter blocks private, reserved and local hosts", 
   assert.equal(isBlockedBrowserHost("example.com"), false);
 });
 
+test("TinyFish browser goal guard rejects state-changing and account-sensitive requests", () => {
+  const { isDisallowedBrowserGoal } = require("../backend/server");
+  for (const goal of [
+    "Log in to my account and read the dashboard.",
+    "Submit the completed application form.",
+    "Send an email to the supplier.",
+    "Purchase the selected item.",
+    "Pay the invoice.",
+    "Place a stock trade.",
+    "Delete the old account.",
+    "Change my account settings."
+  ]) assert.equal(isDisallowedBrowserGoal(goal), true, goal);
+  assert.equal(isDisallowedBrowserGoal("Read the public pricing page and summarize the plans."), false);
+  assert.equal(isDisallowedBrowserGoal("Find the official policy explaining why users must not submit forms."), true);
+});
+
 test("TinyFish target validation rejects DNS names resolving to private or reserved IPv4 addresses", async () => {
   const { isBlockedBrowserTarget } = require("../backend/server");
   const privateLookup = async () => [{ address: "10.2.3.4", family: 4 }];
