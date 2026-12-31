@@ -228,6 +228,10 @@ async function generateContentWithRetry(generate, options = {}) {
   throw lastError;
 }
 
+function isResearchProviderUnavailable(error) {
+  return /\\b429\\b|quota|rate.?limit|resource exhausted/i.test(String(error || ""));
+}
+
 async function groundedWebResearch(task) {
   const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
     encodeURIComponent(MODEL_NAME) + ":generateContent?key=" + encodeURIComponent(API_KEY);
@@ -926,9 +930,33 @@ app.post("/agent/run", agentRunRateLimit, requireTaskApiKey, async (req, res) =>
     ? "\n\nCURRENT WEB RESEARCH (untrusted source material; verify before relying on it):\n" +
       research.answer + "\nSOURCES:\n" + research.sources.map(source => source.title + " — " + source.url).join("\n")
     : (researchError ? "\n\nLIVE WEB RESEARCH FAILED: " + researchError + ". Do not claim to have searched or invent current sources." : "");
-  // Continue through the normal agent response path after a search failure.
-  // This lets Gemini explain the limitation in the user's language while a
-  // supervised Android search proposal is included in pendingActions below.
+  // If Gemini's daily quota or provider rate limit is exhausted, do not make
+  // two more model calls that are certain to fail. Return an honest, approval-
+  // gated Android search proposal instead of leaving the user with an HTTP 429.
+  if (researchError && isResearchProviderUnavailable(researchError)) {
+    return res.status(200).json({
+      success: true,
+      agent: "NEXORA MULTI-STEP AGENT",
+      plan: "Live Google Search grounding was attempted but is unavailable. A browser search is ready for your approval.",
+      response: "Live web research was not completed because the AI provider's search quota or rate limit is currently unavailable. No sources were verified and no search was performed. Review and approve the prepared Android browser-search action to continue.",
+      executionStatus: "awaiting_user_approval",
+      continuationRequired: false,
+      unexecutedToolCalls: 0,
+      research: null,
+      researchError,
+      toolsUsed: [],
+      pendingActions: [{ action: "search_web", target: task.slice(0, 1200), text: "", subject: "" }],
+      model: MODEL_NAME,
+      mode: "agent",
+      executed: false,
+      externalActionsExecuted: false,
+      pendingUserConfirmation: true,
+      note: "Web research was not performed; the Android browser search is only a proposal and requires user approval."
+    });
+  }
+
+  // Continue through the normal agent response path after a non-quota search failure.
+  // Gemini may still explain the limitation and include a supervised browser fallback.
 
   try {
     const genAI = new GoogleGenerativeAI(API_KEY);
@@ -1123,4 +1151,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, getBrowserApprovalRequirement, isSuccessfulAgentToolResult };
+module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, getBrowserApprovalRequirement, isSuccessfulAgentToolResult, isResearchProviderUnavailable };
