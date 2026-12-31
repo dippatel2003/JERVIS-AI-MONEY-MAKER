@@ -731,11 +731,13 @@ async function runTinyFishAutomation(args) {
 
 function isSuccessfulAgentToolResult(name, output) {
   if (name === "tinyfish_browser_automation") {
+    const result = output && output.result;
     return Boolean(output && output.status === "COMPLETED" && output.goalAchieved === true &&
-      output.result && output.result.success !== false && output.result.ok !== false &&
-      output.result.completed !== false &&
-      !["failure", "failed", "error"].includes(String(output.result.status || "").toLowerCase()) &&
-      !output.result.error);
+      (!result || (
+        result.success !== false && result.ok !== false && result.completed !== false &&
+        !["failure", "failed", "error"].includes(String(result.status || "").toLowerCase()) &&
+        !result.error
+      )));
   }
   return true;
 }
