@@ -672,7 +672,7 @@ function getBrowserApprovalRequirement(goal) {
   if (/\b(?:delete|remove|erase|wipe|destroy)\b.{0,80}\b(?:data|file|folder|account|record|message|email)\b|\b(?:data|file|folder|account|record|message|email)\b.{0,80}\b(?:delete|remove|erase|wipe|destroy)\b/i.test(value)) {
     return { required: true, reason: "data_deletion" };
   }
-  if (/\b(?:pay|payment|purchase|buy|checkout|transfer|send|withdraw|deposit|charge|place)\b.{0,80}\b(?:money|funds|payment|invoice|bill|order|transaction|trade|stocks?|shares?|crypto|wallet|bank|upi)\b|\b(?:accept|receive|collect)\b.{0,80}\b(?:money|funds|payment|payout|transfer|transaction)\b/i.test(value)) {
+  if (/\b(?:purchase|buy|checkout)\b|\b(?:pay|payment|transfer|send|withdraw|deposit|charge|place)\b.{0,80}\b(?:money|funds|payment|invoice|bill|order|transaction|trade|stocks?|shares?|crypto|wallet|bank|upi)\b|\b(?:accept|receive|collect)\b.{0,80}\b(?:money|funds|payment|payout|transfer|transaction)\b/i.test(value)) {
     return { required: true, reason: "financial_transaction" };
   }
   return { required: false, reason: null };
