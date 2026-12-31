@@ -630,3 +630,22 @@ test("voice transcription HTTP endpoint validates requests before calling Gemini
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
+
+
+test("TinyFish completed runs with explicit failure payloads are never reported as success", () => {
+  const { isSuccessfulAgentToolResult } = require("./server");
+  const failures = [
+    { status: "COMPLETED", goalAchieved: true, result: { success: false } },
+    { status: "COMPLETED", goalAchieved: true, result: { ok: false } },
+    { status: "COMPLETED", goalAchieved: true, result: { completed: false } },
+    { status: "COMPLETED", goalAchieved: true, result: { status: "failed" } },
+    { status: "COMPLETED", goalAchieved: true, result: { status: "error" } },
+    { status: "COMPLETED", goalAchieved: true, result: { error: "form submission rejected" } }
+  ];
+  for (const output of failures) {
+    assert.equal(isSuccessfulAgentToolResult("tinyfish_browser_automation", output), false);
+  }
+  assert.equal(isSuccessfulAgentToolResult("tinyfish_browser_automation", {
+    status: "COMPLETED", goalAchieved: true, result: { success: true, status: "success" }
+  }), true);
+});
