@@ -470,8 +470,15 @@ app.get("/agent/tasks/:id", aiRateLimit, requireTaskApiKey, async (req, res) => 
 // Safe, deterministic tools available to the agent. No shell, filesystem, trading,
 // messaging, payment, or account-changing tools are exposed.
 function calculateExpression(input) {
-  const tokens = String(input).match(/\d+(?:\.\d+)?|[()+\-*/%^]/g) || [];
-  if (tokens.join("") !== String(input).replace(/\s+/g, "")) {
+  const source = String(input);
+  if (source.length > 256) {
+    throw new Error("Arithmetic expression is too long (maximum 256 characters).");
+  }
+  const tokens = source.match(/\d+(?:\.\d+)?|[()+\-*/%^]/g) || [];
+  if (tokens.length > 128) {
+    throw new Error("Arithmetic expression is too complex (maximum 128 tokens).");
+  }
+  if (tokens.join("") !== source.replace(/\s+/g, "")) {
     throw new Error("Only basic arithmetic is supported.");
   }
   let position = 0;
