@@ -448,7 +448,16 @@ test("TinyFish browser permits routine authorized actions and pauses financial/d
     "Place an order for the selected item.",
     "Upgrade to the paid Pro plan.",
     "Close my account permanently.",
-    "Delete the old account and its data."
+    "Delete the old account and its data.",
+    "મારા એકાઉન્ટનો ડેટા કાઢી નાખો.",
+    "મેસેજ ડિલીટ કરી દો.",
+    "પૈસા સપ્લાયરને મોકલો.",
+    "UPI દ્વારા ચુકવણી કરો.",
+    "મને મળેલી રકમ સ્વીકારી લો.",
+    "पुराना अकाउंट और उसका डेटा हटा दो।",
+    "विक्रेता को पैसे भेज दो।",
+    "UPI से भुगतान कर दो।",
+    "मेरे वॉलेट में आई रकम स्वीकार करो।"
   ]) assert.equal(getBrowserApprovalRequirement(goal).required, true, goal);
   assert.deepEqual(getBrowserApprovalRequirement("Read the public pricing page and summarize the plans."), { required: false, reason: null });
 });
