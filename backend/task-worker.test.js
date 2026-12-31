@@ -255,3 +255,33 @@ test("worker stops an idle polling loop immediately", async () => {
   assert.equal(stopped, true, "idle shutdown should not wait for the five-second poll interval");
   assert.equal(worker.isRunning(), false);
 });
+
+test("worker does not retry successful execution when saving completion fails", async () => {
+  let claims = 0;
+  let stopWorker;
+  let failCalls = 0;
+  const errors = [];
+  const store = {
+    async claimNext() {
+      claims += 1;
+      if (claims === 1) return { id: "task-save-error", task: "Send a message", attempts: 1 };
+      stopWorker();
+      return null;
+    },
+    async extendLease() { return true; },
+    async complete() { throw new Error("database write failed"); },
+    async fail() { failCalls += 1; }
+  };
+  const worker = createTaskWorker({
+    store,
+    pollIntervalMs: 1000,
+    execute: async () => ({ sent: true }),
+    logger: { error(...args) { errors.push(args.join(" ")); }, warn() {} }
+  });
+  stopWorker = () => worker.stop();
+  await worker.start();
+  assert.equal(failCalls, 0, "a completed external action must not be retried as an execution failure");
+  assert.ok(errors.some(message => message.includes("completion could not be saved")));
+  assert.equal(claims, 2);
+});
+
