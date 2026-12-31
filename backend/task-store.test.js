@@ -109,6 +109,39 @@ test("task store schedules exponential retry after a failed attempt", async () =
   assert.equal(task.lastError, "temporary provider error");
 });
 
+test("daily AI quota exhaustion pauses a durable task without consuming its retry attempts", async () => {
+  let updateSql = "";
+  let updateParams = [];
+  const pool = {
+    async query(sql, params) {
+      if (sql === SCHEMA_SQL) return { rows: [] };
+      updateSql = sql;
+      updateParams = params;
+      return { rows: [fakeRow({
+        status: "queued",
+        attempts: 0,
+        max_attempts: 3,
+        last_error: "The Gemini daily request quota is exhausted.",
+        scheduled_at: new Date("2026-12-31T18:00:00Z")
+      })] };
+    },
+    async end() {}
+  };
+  const store = createTaskStore({ pool });
+  const task = await store.fail(
+    "c6ad2f31-79d6-4a68-8b63-6d01e7a36b32",
+    "The Gemini daily request quota is exhausted.",
+    1
+  );
+  assert.match(updateSql, /WHEN \$4::boolean OR attempts < max_attempts THEN 'queued'/);
+  assert.match(updateSql, /INTERVAL '12 hours'/);
+  assert.match(updateSql, /attempts = CASE WHEN \$4::boolean THEN GREATEST\(0, attempts - 1\)/);
+  assert.equal(updateParams[3], true);
+  assert.equal(task.status, "queued");
+  assert.equal(task.attempts, 0);
+  assert.equal(task.maxAttempts, 3);
+});
+
 test("task store marks a task failed after its final allowed attempt", async () => {
   let updateSql = "";
   const pool = {
