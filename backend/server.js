@@ -685,6 +685,15 @@ function getBrowserApprovalRequirement(goal) {
   if (deletionPattern.test(value)) return { required: true, reason: "data_deletion" };
   const financialPattern = /\b(?:bank|wire|crypto)\s+transfer\b|\b(?:purchase|buy|checkout)\b|\b(?:place|submit)\b.{0,60}\b(?:order|purchase)\b|\b(?:subscribe|upgrade)\b.{0,80}\b(?:paid|premium|pro|plan|subscription)\b|(?:₹|\$|€|£|\b(?:rs\.?|inr|usd|rupees?)\b)\s*\d|\b(?:pay|payment|transfer|send|withdraw|deposit|charge|place)\b.{0,80}\b(?:money|funds|payment|invoice|bill|order|transaction|trade|stocks?|shares?|crypto|wallet|bank|upi|rupees?|currency)\b|\b(?:accept|receive|collect)\b.{0,80}\b(?:money|funds|payment|payout|transfer|transaction)\b|(?:પૈસા|રકમ|ચુકવણી|પેમેન્ટ|બેંક|યુપીઆઈ|ઓર્ડર|શેર|ટ્રેડ).{0,80}(?:મોકલ|ટ્રાન્સફર|ભર|ચૂકવ|ચુકવણી\s*કર|ખરીદ|જમા|ઉપાડ|સ્વીકાર|મેળવ|પ્રાપ્ત|ઓર્ડર)|(?:મોકલ|ટ્રાન્સફર|ભર|ચૂકવ|ખરીદ|જમા|ઉપાડ|સ્વીકાર|મેળવ|પ્રાપ્ત).{0,80}(?:પૈસા|રકમ|ચુકવણી|પેમેન્ટ|બેંક|યુપીઆઈ|ઓર્ડર|શેર|ટ્રેડ)|(?:यूपीआई|UPI).{0,40}(?:भुगतान\s*कर|पेमेंट\s*कर)|(?:યુપીઆઈ|UPI).{0,40}(?:ચુકવણી.{0,5}કરો?|પેમેન્ટ.{0,5}કરો?)|(?:पैसा|पैसे|रकम|भुगतान|पेमेंट|बैंक|यूपीआई|ऑर्डर|शेयर|ट्रेड).{0,80}(?:भेज|ट्रांसफर|भर|चुका|भुगतान\s*कर|पेमेंट\s*कर|खरीद|जमा|निकाल|स्वीकार|प्राप्त|ऑर्डर)|(?:भेज|ट्रांसफर|भर|चुका|खरीद|जमा|निकाल|स्वीकार|प्राप्त).{0,80}(?:पैसा|पैसे|रकम|भुगतान|पेमेंट|बैंक|यूपीआई|ऑर्डर|शेयर|ट्रेड)/i;
   if (financialPattern.test(value)) return { required: true, reason: "financial_transaction" };
+
+  // Fail closed for high-signal financial/deletion verbs in additional common
+  // languages. This is a conservative keyword guard, not full translation or
+  // semantic understanding; unknown phrasing still needs live multilingual tests.
+  const internationalDeletion = /(?:borrar|eliminar|suprimir|destruir|cerrar\s+cuenta|effacer|supprimer|supprimer\s+le\s+compte|löschen|entfernen|konto\s+schließen|apagar|excluir|remover|cancellare|eliminare|chiudere\s+account|删除|刪除|清除|关闭账户|關閉帳戶|削除|消去|退会|удалить|удаление|закрыть\s+аккаунт|حذف|إلغاء\s+الحساب)/i;
+  if (internationalDeletion.test(value)) return { required: true, reason: "data_deletion" };
+
+  const internationalFinancial = /(?:pagar|pagamento|transferir|transferencia|enviar\s+dinero|recibir\s+dinero|cobrar|retirar\s+dinero|depositar|comprar|efetuar\s+compra|payer|paiement|virement|transférer|envoyer\s+de\s+l'argent|recevoir\s+de\s+l'argent|acheter|bestellen|kaufen|bezahlen|zahlung|überweisung|geld\s+senden|geld\s+empfangen|pagare|pagamento|bonifico|trasferire\s+denaro|ricevere\s+denaro|comprare|支付|付款|转账|轉帳|汇款|匯款|收款|接收款项|购买|購買|下单|下單|支払い|決済|振込|送金|入金|受け取る|購入|注文|оплатить|платёж|платеж|перевод|отправить\s+деньги|получить\s+деньги|купить|заказать|دفع|تحويل|استلام\s+أموال|إرسال\s+أموال|شراء)/i;
+  if (internationalFinancial.test(value)) return { required: true, reason: "financial_transaction" };
   return { required: false, reason: null };
 }
 
