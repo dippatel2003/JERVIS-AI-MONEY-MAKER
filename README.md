@@ -42,7 +42,7 @@ TinyFish is configured server-side with `TINYFISH_API_KEY`. The key must remain 
 Set these environment variables in the hosting service:
 - `GEMINI_API_KEY` — required; keep it server-side and never put it in the Android app.
 - `GEMINI_MODEL` — optional; defaults to `gemini-3.5-flash-lite`.
-- `TINYFISH_API_KEY` — required only for TinyFish public read-only browser automation; keep it server-side.
+- `TINYFISH_API_KEY` — required for TinyFish browser automation, including public-page research and user-authorized routine website workflows; keep it server-side.
 - `DATABASE_URL`, `NEXORA_TASK_API_KEY` (preferred; `TASK_API_KEY` is also supported), and `TASK_WORKER_ENABLED=true` — required to enable the authenticated persistent task queue and its in-process worker.
 
 ## Android phone automation (opt-in)
