@@ -48,7 +48,9 @@ BEGIN
 END $approval_constraint$;
 CREATE UNIQUE INDEX IF NOT EXISTS nexora_agent_tasks_idempotency_idx
   ON nexora_agent_tasks (idempotency_key) WHERE idempotency_key IS NOT NULL;
-CREATE INDEX IF NOT EXISTS nexora_agent_tasks_due_idx
+-- Add a correctly filtered index without dropping the legacy due index.
+-- The old index may still exist under the same legacy name with a broader predicate.
+CREATE INDEX IF NOT EXISTS nexora_agent_tasks_approved_due_idx
   ON nexora_agent_tasks (scheduled_at, created_at)
   WHERE status = 'queued' AND approval_status = 'approved';
 CREATE INDEX IF NOT EXISTS nexora_agent_tasks_lease_idx
