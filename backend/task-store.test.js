@@ -99,7 +99,7 @@ test("task store schedules exponential retry after a failed attempt", async () =
   };
   const store = createTaskStore({ pool });
   const task = await store.fail("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", "temporary provider error", 1);
-  assert.match(updateSql, /WHEN \\$4::boolean OR attempts < max_attempts THEN 'queued' ELSE 'failed'/);
+  assert.match(updateSql, /WHEN \$4::boolean OR attempts < max_attempts THEN 'queued' ELSE 'failed'/);
   assert.match(updateSql, /POWER\(2, GREATEST\(0, attempts - 1\)\)/);
   assert.equal(updateParams[0], "c6ad2f31-79d6-4a68-8b63-6d01e7a36b32");
   assert.equal(updateParams[1], "temporary provider error");
@@ -160,8 +160,8 @@ test("task store marks a task failed after its final allowed attempt", async () 
   };
   const store = createTaskStore({ pool });
   const task = await store.fail("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32", "permanent provider error", 3);
-  assert.match(updateSql, /WHEN \\$4::boolean OR attempts < max_attempts THEN 'queued' ELSE 'failed'/);
-  assert.match(updateSql, /finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE NOW\(\) END/);
+  assert.match(updateSql, /WHEN \$4::boolean OR attempts < max_attempts THEN 'queued' ELSE 'failed'/);
+  assert.match(updateSql, /finished_at = CASE WHEN \$4::boolean OR attempts < max_attempts THEN NULL ELSE NOW\(\) END/);
   assert.equal(task.status, "failed");
   assert.equal(task.attempts, 3);
   assert.equal(task.maxAttempts, 3);
