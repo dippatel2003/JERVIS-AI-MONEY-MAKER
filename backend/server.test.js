@@ -76,6 +76,11 @@ test("calculator rejects unsafe or invalid expressions", () => {
   assert.throws(() => calculateExpression("1/0"));
 });
 
+test("calculator bounds expression size and parser complexity", () => {
+  assert.throws(() => calculateExpression("1".repeat(257)), /too long/i);
+  assert.throws(() => calculateExpression("1+".repeat(64) + "1"), /too complex/i);
+});
+
 test("task policy requires explicit AI permission evidence", () => {
   const result = evaluateTaskPolicy({
     taskInstructions: "Annotate text according to the project guide.",
