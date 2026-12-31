@@ -69,6 +69,7 @@ const PORT = Number(process.env.PORT || 10000);
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const TINYFISH_API_KEY = process.env.TINYFISH_API_KEY || "";
+const TASK_API_KEY = process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY || "";
 const MAX_HISTORY = 16;
 const MAX_TASK_LENGTH = 12000;
 let taskStoreInstance = null;
@@ -79,7 +80,7 @@ function getTaskStore() {
   return taskStoreInstance;
 }
 function requireTaskApiKey(req, res, next) {
-  const expected = process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY || "";
+  const expected = TASK_API_KEY;
   const supplied = String(req.get("authorization") || "").replace(/^Bearer\s+/i, "") || String(req.get("x-task-api-key") || "");
   if (!expected) return res.status(503).json({ success: false, error: "Task API is not configured. Set TASK_API_KEY and DATABASE_URL." });
   const a = Buffer.from(supplied);
@@ -123,7 +124,7 @@ app.get("/health", (_req, res) => res.status(200).json({
   tinyfishConfigured: Boolean(TINYFISH_API_KEY),
   model: MODEL_NAME,
   taskStoreConfigured: Boolean(process.env.DATABASE_URL && (process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY)),
-  taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true" && Boolean(process.env.DATABASE_URL)
+  taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true" && Boolean(process.env.DATABASE_URL && TASK_API_KEY)
 }));
 
 function cleanHistory(value) {
@@ -1072,7 +1073,7 @@ app.use((error, _req, res, _next) => {
 if (require.main === module) {
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`NEXORA AI listening on port ${PORT}; model=${MODEL_NAME}; apiKeyConfigured=${Boolean(API_KEY)}`);
-    if (process.env.TASK_WORKER_ENABLED === "true" && process.env.DATABASE_URL) {
+    if (process.env.TASK_WORKER_ENABLED === "true" && process.env.DATABASE_URL && TASK_API_KEY) {
       const store = getTaskStore();
       store.initialize().then(() => {
         taskWorkerInstance = createTaskWorker({
@@ -1082,7 +1083,10 @@ if (require.main === module) {
           execute: async task => {
             const response = await fetch(`http://127.0.0.1:${PORT}/agent/run`, {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${TASK_API_KEY}`
+              },
               body: JSON.stringify({ task: task.task }),
               signal: AbortSignal.timeout(840000)
             });
