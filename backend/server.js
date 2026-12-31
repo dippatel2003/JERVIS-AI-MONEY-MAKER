@@ -16,7 +16,9 @@ app.use(express.json({ limit: "12mb" }));
 // several model/tool calls and grounded web research.
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 30;
-const AGENT_RUN_RATE_LIMIT_MAX_REQUESTS = 6;
+// Keep the agent endpoint protected while allowing the persistent worker to drain queued tasks.
+// The worker polls every five seconds, so six requests per minute could exhaust retries on a healthy queue.
+const AGENT_RUN_RATE_LIMIT_MAX_REQUESTS = 30;
 const MAX_RATE_LIMIT_BUCKETS = 10000;
 const requestBuckets = new Map();
 const agentRunRequestBuckets = new Map();
