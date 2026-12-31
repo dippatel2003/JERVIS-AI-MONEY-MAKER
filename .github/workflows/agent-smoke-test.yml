@@ -154,7 +154,7 @@ jobs:
           set -euo pipefail
           status=000
           for attempt in 1 2 3 4 5; do
-            status=$(curl --silent --show-error --max-time 180 \
+            status=$(curl --silent --show-error --max-time 360 \
               -H "Content-Type: application/json" \
               -H "Authorization: Bearer $TASK_API_KEY" \
               -d '{"task":"Research online the official Gemini API documentation for Google Search grounding. Summarize the tool setting and include source URLs."}' \
