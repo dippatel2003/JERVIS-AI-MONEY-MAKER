@@ -887,7 +887,7 @@ const AGENT_TOOLS = [{
 
 // Multi-step agent: creates a plan, invokes safe tools when useful, and returns
 // a final result with an execution log. External actions remain confirmation-gated.
-app.post("/agent/run", agentRunRateLimit, async (req, res) => {
+app.post("/agent/run", agentRunRateLimit, requireTaskApiKey, async (req, res) => {
   const task = validateTask(req, res);
   if (!task) return;
   let research = null;
