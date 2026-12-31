@@ -442,6 +442,8 @@ test("TinyFish browser permits routine authorized actions and pauses financial/d
     "Purchase the selected item and complete checkout.",
     "Accept and receive the payout into my wallet.",
     "Transfer funds to the supplier.",
+    "Make a bank transfer to the supplier.",
+    "Initiate a wire transfer to the vendor.",
     "Send ₹500 to the vendor.",
     "Place an order for the selected item.",
     "Upgrade to the paid Pro plan.",
