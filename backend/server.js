@@ -69,7 +69,9 @@ const PORT = Number(process.env.PORT || 10000);
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const TINYFISH_API_KEY = process.env.TINYFISH_API_KEY || "";
-const TASK_API_KEY = process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY || "";
+function getTaskApiKey() {
+  return process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY || "";
+}
 const MAX_HISTORY = 16;
 const MAX_TASK_LENGTH = 12000;
 let taskStoreInstance = null;
@@ -80,7 +82,7 @@ function getTaskStore() {
   return taskStoreInstance;
 }
 function requireTaskApiKey(req, res, next) {
-  const expected = TASK_API_KEY;
+  const expected = getTaskApiKey();
   const supplied = String(req.get("authorization") || "").replace(/^Bearer\s+/i, "") || String(req.get("x-task-api-key") || "");
   if (!expected) return res.status(503).json({ success: false, error: "Task API is not configured. Set TASK_API_KEY and DATABASE_URL." });
   const a = Buffer.from(supplied);
@@ -124,7 +126,7 @@ app.get("/health", (_req, res) => res.status(200).json({
   tinyfishConfigured: Boolean(TINYFISH_API_KEY),
   model: MODEL_NAME,
   taskStoreConfigured: Boolean(process.env.DATABASE_URL && (process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY)),
-  taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true" && Boolean(process.env.DATABASE_URL && TASK_API_KEY)
+  taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true" && Boolean(process.env.DATABASE_URL && getTaskApiKey())
 }));
 
 function cleanHistory(value) {
@@ -1085,7 +1087,7 @@ if (require.main === module) {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
-                Authorization: `Bearer ${TASK_API_KEY}`
+                Authorization: `Bearer ${getTaskApiKey()}`
               },
               body: JSON.stringify({ task: task.task }),
               signal: AbortSignal.timeout(840000)
