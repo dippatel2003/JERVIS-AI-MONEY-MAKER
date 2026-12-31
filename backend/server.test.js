@@ -441,7 +441,7 @@ test("TinyFish browser goal guard rejects state-changing and account-sensitive r
     "Change my account settings."
   ]) assert.equal(isDisallowedBrowserGoal(goal), true, goal);
   assert.equal(isDisallowedBrowserGoal("Read the public pricing page and summarize the plans."), false);
-  assert.equal(isDisallowedBrowserGoal("Find the official policy explaining why users must not submit forms."), true);
+  assert.equal(isDisallowedBrowserGoal("Find the official policy explaining why users must not submit forms."), false);
 });
 
 test("TinyFish target validation rejects DNS names resolving to private or reserved IPv4 addresses", async () => {
