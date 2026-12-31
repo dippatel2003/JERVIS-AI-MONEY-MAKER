@@ -706,3 +706,34 @@ test("TinyFish completed runs with explicit failure payloads are never reported 
     status: "COMPLETED", goalAchieved: true, result: { success: true, status: "success" }
   }), true);
 });
+
+
+test("TinyFish approval guard pauses high-signal financial and deletion actions in additional languages", () => {
+  const { getBrowserApprovalRequirement } = require("../backend/server");
+  for (const goal of [
+    "Pagar la factura con tarjeta.",
+    "Envoyer de l'argent au fournisseur.",
+    "Bitte Geld überweisen.",
+    "Effettuare un bonifico al venditore.",
+    "请转账给供应商并付款。",
+    "銀行振込で支払いをする。",
+    "Перевести деньги поставщику.",
+    "إرسال أموال إلى المورد."
+  ]) {
+    assert.equal(getBrowserApprovalRequirement(goal).required, true, goal);
+    assert.equal(getBrowserApprovalRequirement(goal).reason, "financial_transaction", goal);
+  }
+  for (const goal of [
+    "Borrar los datos de la cuenta.",
+    "Supprimer le compte et ses données.",
+    "Konto löschen.",
+    "Eliminar a conta antiga.",
+    "删除账户数据。",
+    "アカウントを削除する。",
+    "Удалить аккаунт.",
+    "حذف الحساب."
+  ]) {
+    assert.equal(getBrowserApprovalRequirement(goal).required, true, goal);
+    assert.equal(getBrowserApprovalRequirement(goal).reason, "data_deletion", goal);
+  }
+});
