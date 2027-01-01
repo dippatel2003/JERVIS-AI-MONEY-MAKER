@@ -115,7 +115,7 @@ app.get("/", (_req, res) => res.status(200).json({
   name: "NEXORA AI",
   agentVersion: "1.1.0",
   status: "online",
-  capabilities: ["durable-task-queue", "multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "tinyfish-browser-automation", "voice-transcription"],
+  capabilities: ["durable-task-queue", "multistep-agent", "direct-browser-execution", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "tinyfish-browser-automation", "voice-transcription"],
   endpoints: ["/health", "/task", "/chat", "/voice/transcribe", "/agent/plan", "/agent/run", "/agent/browser/run", "/agent/tasks", "/agent/tasks/:id/approve", "/agent/tasks/:id/reject", "/agent/tasks/:id/cancel"],
   taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true"
 }));
