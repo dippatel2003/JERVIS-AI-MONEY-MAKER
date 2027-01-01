@@ -201,7 +201,7 @@ test("queued browser approval authorizes only the classified financial or deleti
   const source = require("node:fs").readFileSync(require.resolve("../backend/server"), "utf8");
   assert.equal(getBrowserApprovalRequirement("Pay the invoice using UPI").reason, "financial_transaction");
   assert.equal(getBrowserApprovalRequirement("Delete the customer account").reason, "data_deletion");
-  assert.match(source, /approvalGranted:\s*browserTask\.approvalReason\s*&&\s*task\.approvalStatus\s*===\s*"approved"/);
+  assert.match(source, /approvalGranted:\s*Boolean\(\s*browserTask\.approvalReason\s*&&\s*task\.approvalStatus\s*===\s*"approved"\s*\)/);
   assert.match(source, /encodeQueuedBrowserTask\(parsed\.href, goal, browserApproval\.reason\)/);
 });
 
