@@ -4,6 +4,12 @@ on:
   pull_request:
     branches: ["main"]
   workflow_dispatch:
+    inputs:
+      run_metered_browser_tests:
+        description: 'Run the TinyFish browser integration test and consume wallet credits'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   tinyfish-agent:
