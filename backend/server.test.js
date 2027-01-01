@@ -198,12 +198,11 @@ test("phone action rejects invalid SMS recipients and empty messages", () => {
 
 test("queued task approval never bypasses a separate financial or deletion approval", () => {
   const { getBrowserApprovalRequirement } = require("../backend/server");
+  const source = require("node:fs").readFileSync(require.resolve("../backend/server"), "utf8");
   assert.equal(getBrowserApprovalRequirement("Pay the invoice using UPI").required, true);
   assert.equal(getBrowserApprovalRequirement("Delete the customer account").required, true);
-  // Queue-level approval is intentionally not forwarded as action-level approval.
-  const queueApproval = "approved";
-  const actionApproval = false;
-  assert.equal(queueApproval === "approved" && actionApproval, false);
+  assert.match(source, /approvalGranted: false/);
+  assert.doesNotMatch(source, /approvalGranted: task\.approvalStatus === "approved"/);
 });
 
 test("unit conversion rejects incompatible dimensions", () => {
