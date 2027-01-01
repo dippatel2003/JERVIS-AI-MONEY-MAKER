@@ -72,6 +72,11 @@ const PORT = Number(process.env.PORT || 10000);
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const TINYFISH_API_KEY = process.env.TINYFISH_API_KEY || "";
+// TinyFish is metered. Keep paid browser execution disabled unless the user has
+// explicitly authorized spending and an operator enables this server-side flag.
+function isTinyFishSpendingEnabled(env = process.env) {
+  return env.TINYFISH_SPENDING_ENABLED === "true";
+}
 function getTaskApiKey() {
   return process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY || "";
 }
@@ -127,6 +132,7 @@ app.get("/health", (_req, res) => res.status(200).json({
   agentVersion: "1.1.0",
   aiConfigured: Boolean(API_KEY),
   tinyfishConfigured: Boolean(TINYFISH_API_KEY),
+  tinyfishSpendingEnabled: isTinyFishSpendingEnabled(),
   model: MODEL_NAME,
   taskStoreConfigured: Boolean(process.env.DATABASE_URL && (process.env.NEXORA_TASK_API_KEY || process.env.TASK_API_KEY)),
   taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true" && Boolean(process.env.DATABASE_URL && getTaskApiKey())
@@ -732,6 +738,15 @@ function getBrowserApprovalRequirement(goal) {
 }
 
 async function runTinyFishAutomation(args) {
+  if (!isTinyFishSpendingEnabled()) {
+    return {
+      configured: Boolean(TINYFISH_API_KEY),
+      spendingEnabled: false,
+      status: "SPENDING_DISABLED",
+      goalAchieved: false,
+      error: "Paid TinyFish automation is disabled. It can only be enabled after explicit user approval."
+    };
+  }
   if (!TINYFISH_API_KEY) {
     return { configured: false, error: "TinyFish is not configured on Render. Add TINYFISH_API_KEY in the Render environment to enable browser automation." };
   }
@@ -1270,4 +1285,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, getBrowserApprovalRequirement, isSuccessfulAgentToolResult, isResearchProviderUnavailable };
+module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, getBrowserApprovalRequirement, isSuccessfulAgentToolResult, isResearchProviderUnavailable, isTinyFishSpendingEnabled };
