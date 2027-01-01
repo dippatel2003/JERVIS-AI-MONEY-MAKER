@@ -125,10 +125,49 @@ test("earning evaluator only returns review candidate when all evidence gates pa
     aiPermissionEvidence: "AI assistance is explicitly permitted for this task.",
     indiaEligibilityEvidence: "Applicants residing in India are eligible.",
     payoutEvidence: "Payment is made weekly via PayPal at the rate shown per task.",
-    withdrawalEvidence: "Minimum withdrawal is 10 USD."
+    withdrawalEvidence: "Minimum withdrawal is 10 USD.",
+    platformUrl: "https://work.example.com/",
+    taskPageUrl: "https://work.example.com/tasks/123",
+    permissionSourceUrl: "https://work.example.com/tasks/123",
+    taskId: "123"
   });
   assert.equal(result.decision, "candidate_for_human_review_only");
   assert.equal(result.safeToAcceptOrSubmit, false);
+});
+
+
+test("earning evaluator rejects missing or off-platform permission source URLs", () => {
+  const base = {
+    taskInstructions: "Summarize public product manuals.",
+    aiPermissionEvidence: "AI assistance is explicitly permitted for this task.",
+    indiaEligibilityEvidence: "Applicants residing in India are eligible.",
+    payoutEvidence: "Payment is made weekly.",
+    withdrawalEvidence: "Minimum withdrawal is 10 USD.",
+    platformUrl: "https://work.example.com/",
+    taskPageUrl: "https://work.example.com/tasks/123",
+    permissionSourceUrl: "https://attacker.example/policy",
+    taskId: "123"
+  };
+  const result = evaluateEarningOpportunity(base);
+  assert.equal(result.decision, "insufficient_evidence_do_not_accept");
+  assert.equal(result.checks.taskSpecificSourceUrlsPresent, false);
+  assert.equal(result.safeToAcceptOrSubmit, false);
+});
+
+test("earning evaluator requires HTTPS and a task identifier for source binding", () => {
+  const result = evaluateEarningOpportunity({
+    taskInstructions: "Summarize public product manuals.",
+    aiPermissionEvidence: "AI assistance is explicitly permitted for this task.",
+    indiaEligibilityEvidence: "Applicants residing in India are eligible.",
+    payoutEvidence: "Payment is made weekly.",
+    withdrawalEvidence: "Minimum withdrawal is 10 USD.",
+    platformUrl: "http://work.example.com/",
+    taskPageUrl: "https://work.example.com/tasks/123",
+    permissionSourceUrl: "https://work.example.com/tasks/123",
+    taskId: ""
+  });
+  assert.equal(result.decision, "insufficient_evidence_do_not_accept");
+  assert.equal(result.checks.taskSpecificSourceUrlsPresent, false);
 });
 
 test("earning evaluator rejects human-only instructions even if AI permission text is supplied", () => {
