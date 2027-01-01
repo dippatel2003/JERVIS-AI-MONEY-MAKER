@@ -748,22 +748,52 @@ async function runTinyFishAutomation(args) {
     return { configured: true, status: "AWAITING_USER_APPROVAL", goalAchieved: false, approvalRequired: true, approvalReason: approval.reason, error: "This action is paused until the user explicitly approves it. No browser action was executed." };
   }
   const body = { url: parsed.href, goal, browser_profile: args.browserProfile === "stealth" ? "stealth" : "lite", api_integration: "nexora-ai" };
-  const response = await fetch("https://agent.tinyfish.ai/v1/automation/run", {
+  // Use TinyFish's async API for durable queue tasks. The sync endpoint can
+  // hold an HTTP request open for the full browser run; async + polling lets
+  // the worker observe terminal state and persist the result reliably.
+  const response = await fetch("https://agent.tinyfish.ai/v1/automation/run-async", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-Key": TINYFISH_API_KEY },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(600000)
+    signal: AbortSignal.timeout(30000)
   });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const providerError = payload && payload.error && (payload.error.message || payload.error.code)
-      ? String(payload.error.message || payload.error.code).slice(0, 350)
-      : "TinyFish browser automation request failed.";
+  const queued = await response.json().catch(() => ({}));
+  if (!response.ok || !queued.run_id) {
+    const providerError = queued && queued.error && (queued.error.message || queued.error.code)
+      ? String(queued.error.message || queued.error.code).slice(0, 350)
+      : "TinyFish browser automation could not be queued.";
     throw new Error("TinyFish API error (" + response.status + "): " + providerError);
   }
+
+  let payload = null;
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const statusResponse = await fetch(
+      `https://agent.tinyfish.ai/v1/runs/${encodeURIComponent(queued.run_id)}?screenshots=none&html=none`,
+      {
+        headers: { "X-API-Key": TINYFISH_API_KEY },
+        signal: AbortSignal.timeout(30000)
+      }
+    );
+    const current = await statusResponse.json().catch(() => ({}));
+    if (!statusResponse.ok) {
+      const providerError = current && current.error && (current.error.message || current.error.code)
+        ? String(current.error.message || current.error.code).slice(0, 350)
+        : "TinyFish run status could not be retrieved.";
+      throw new Error("TinyFish status API error (" + statusResponse.status + "): " + providerError);
+    }
+    if (["COMPLETED", "FAILED", "CANCELLED"].includes(current.status)) {
+      payload = current;
+      break;
+    }
+    await new Promise(resolve => setTimeout(resolve, 5000));
+  }
+  if (!payload) {
+    throw new Error("TinyFish browser run exceeded the 10-minute result wait window; run " + queued.run_id + " may still be active.");
+  }
+
   return {
     configured: true,
-    runId: payload.run_id || null,
+    runId: payload.run_id || queued.run_id,
     status: payload.status || "UNKNOWN",
     steps: payload.num_of_steps ?? null,
     result: payload.result ?? null,
