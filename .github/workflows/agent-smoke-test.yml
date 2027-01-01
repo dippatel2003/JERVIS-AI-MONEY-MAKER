@@ -7,6 +7,12 @@ on:
   pull_request:
     branches: ["main"]
   workflow_dispatch:
+    inputs:
+      run_metered_browser_tests:
+        description: 'Run browser tests that consume TinyFish wallet credits'
+        required: false
+        default: false
+        type: boolean
   schedule:
     - cron: "17 3 * * *"
 
@@ -61,7 +67,7 @@ jobs:
           '
 
       - name: Verify direct TinyFish browser endpoint without Gemini
-        if: ${{ env.TASK_API_KEY != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_metered_browser_tests == true && env.TASK_API_KEY != '' }}
         run: |
           set -euo pipefail
           status=$(curl --silent --show-error --max-time 660 \
@@ -229,7 +235,7 @@ jobs:
 
       - name: Verify NEXORA TinyFish browser tool end to end
         id: tinyfish_check
-        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_metered_browser_tests == true && steps.ai_quota_gate.outputs.exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true'
         run: |
           set -euo pipefail
           status=000
@@ -271,7 +277,7 @@ jobs:
           '
 
       - name: Verify PostgreSQL queue and live worker end to end
-        if: ${{ env.TASK_API_KEY != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_metered_browser_tests == true && env.TASK_API_KEY != '' }}
         run: |
           set -euo pipefail
           key="github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
