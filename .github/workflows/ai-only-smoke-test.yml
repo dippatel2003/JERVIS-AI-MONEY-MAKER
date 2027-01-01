@@ -1,0 +1,59 @@
+name: NEXORA AI-only Smoke Test
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "backend/**"
+      - ".github/workflows/ai-only-smoke-test.yml"
+  workflow_dispatch:
+
+jobs:
+  ai-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TASK_API_KEY: ${{ secrets.NEXORA_TASK_API_KEY || secrets.TASK_API_KEY }}
+    steps:
+      - name: Check production health and active model
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 30 https://jervis-ai-money-maker-1.onrender.com/health -o health.json
+          node -e '
+            const h = require("./health.json");
+            if (h.status !== "ok" || h.aiConfigured !== true || h.model !== "gemini-3.5-flash-lite") {
+              console.error("Unexpected production health/model:", h);
+              process.exit(1);
+            }
+            console.log("Production healthy; active model:", h.model);
+          '
+
+      - name: Run exactly one harmless AI calculation
+        run: |
+          set -euo pipefail
+          if [ -z "$TASK_API_KEY" ]; then
+            echo "::error::Protected agent test needs the existing NEXORA_TASK_API_KEY or TASK_API_KEY Actions secret."
+            exit 1
+          fi
+          status=$(curl --silent --show-error --max-time 180 \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $TASK_API_KEY" \
+            -d '{"task":"Use the calculate tool to calculate 19 * 23. Give the exact answer and briefly confirm the calculation tool result."}' \
+            -w '%{http_code}' \
+            https://jervis-ai-money-maker-1.onrender.com/agent/run \
+            -o agent-result.json)
+          echo "Agent HTTP status: $status"
+          cat agent-result.json
+          if node -e 'const r=require("./agent-result.json"); process.exit(r.providerStatus === 429 && /quota|rate limit/i.test(String(r.diagnostic || r.error || "")) ? 0 : 1)'; then
+            echo "::notice::Gemini free-tier quota is exhausted. No paid fallback was attempted."
+            exit 0
+          fi
+          test "$status" = "200"
+          node -e '
+            const r = require("./agent-result.json");
+            const used = (r.toolsUsed || []).map(x => x.tool);
+            if (r.success !== true || !String(r.response || "").includes("437") || !used.includes("calculate")) {
+              console.error("AI calculation/tool test failed:", r);
+              process.exit(1);
+            }
+            console.log("PASS: Gemini answered and NEXORA executed the calculator tool.");
+          '
