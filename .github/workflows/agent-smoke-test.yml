@@ -265,7 +265,7 @@ jobs:
               -o queue-status.json -w '%{http_code}')
             test "$status" = "200"
             state=$(jq -r '.task.status' queue-status.json)
-            echo "Queue state ($attempt/36): $state"
+            echo "Queue state ($attempt/90): $state"
             if [ "$state" = "succeeded" ]; then
               jq -e '.task.result.success == true and (.task.result.executionMode == "tinyfish_browser") and (.task.result | tostring | contains("IANA-managed Reserved Domains")) and (.task.result | tostring | contains("example.com"))' queue-status.json
               echo "PostgreSQL enqueue -> live worker -> TinyFish browser -> persisted result passed without Gemini."
