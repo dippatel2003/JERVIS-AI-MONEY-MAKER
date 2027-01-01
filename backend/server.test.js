@@ -196,6 +196,13 @@ test("phone action rejects invalid SMS recipients and empty messages", () => {
   );
 });
 
+test("metered TinyFish automation is disabled unless explicitly enabled server-side", () => {
+  const { isTinyFishSpendingEnabled } = require("../backend/server");
+  assert.equal(isTinyFishSpendingEnabled({}), false);
+  assert.equal(isTinyFishSpendingEnabled({ TINYFISH_SPENDING_ENABLED: "false" }), false);
+  assert.equal(isTinyFishSpendingEnabled({ TINYFISH_SPENDING_ENABLED: "true" }), true);
+});
+
 test("queued browser approval authorizes only the classified financial or deletion action", () => {
   const { getBrowserApprovalRequirement } = require("../backend/server");
   const source = require("node:fs").readFileSync(require.resolve("../backend/server"), "utf8");
