@@ -58,6 +58,32 @@ jobs:
             console.log("Backend healthy; model:", h.model);
           '
 
+      - name: Verify direct TinyFish browser endpoint without Gemini
+        if: ${{ env.TASK_API_KEY != '' }}
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --max-time 660 \\
+            -H "Content-Type: application/json" \\
+            -H "Authorization: Bearer $TASK_API_KEY" \\
+            -d '{"url":"https://www.iana.org/domains/reserved","goal":"Read the page heading and identify example.com as a reserved example domain. This is a public read-only test; do not click links or change anything."}' \\
+            -w '%{http_code}' \\
+            https://jervis-ai-money-maker-1.onrender.com/agent/browser/run \\
+            -o direct-browser-result.json)
+          echo "Direct browser HTTP status: $status"
+          cat direct-browser-result.json
+          test "$status" = "200"
+          node -e '
+            const r = require("./direct-browser-result.json");
+            const evidence = JSON.stringify(r.result || {});
+            if (r.success !== true || r.executionStatus !== "completed" ||
+                r.executed !== true || !evidence.includes("IANA-managed Reserved Domains") ||
+                !evidence.includes("example.com")) {
+              console.error("Direct TinyFish browser endpoint failed:", r);
+              process.exit(1);
+            }
+            console.log("Direct TinyFish endpoint passed independently of Gemini.");
+          '
+
       - name: Run a harmless live AI calculation task
         id: ai_quota_gate
         run: |
