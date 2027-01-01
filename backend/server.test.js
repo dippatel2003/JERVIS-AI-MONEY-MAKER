@@ -196,13 +196,13 @@ test("phone action rejects invalid SMS recipients and empty messages", () => {
   );
 });
 
-test("queued task approval never bypasses a separate financial or deletion approval", () => {
+test("queued browser approval authorizes only the classified financial or deletion action", () => {
   const { getBrowserApprovalRequirement } = require("../backend/server");
   const source = require("node:fs").readFileSync(require.resolve("../backend/server"), "utf8");
-  assert.equal(getBrowserApprovalRequirement("Pay the invoice using UPI").required, true);
-  assert.equal(getBrowserApprovalRequirement("Delete the customer account").required, true);
-  assert.match(source, /approvalGranted: false/);
-  assert.doesNotMatch(source, /approvalGranted: task\.approvalStatus === "approved"/);
+  assert.equal(getBrowserApprovalRequirement("Pay the invoice using UPI").reason, "financial_transaction");
+  assert.equal(getBrowserApprovalRequirement("Delete the customer account").reason, "data_deletion");
+  assert.match(source, /approvalGranted:\s*browserTask\.approvalReason\s*&&\s*task\.approvalStatus\s*===\s*"approved"/);
+  assert.match(source, /encodeQueuedBrowserTask\(parsed\.href, goal, browserApproval\.reason\)/);
 });
 
 test("unit conversion rejects incompatible dimensions", () => {
