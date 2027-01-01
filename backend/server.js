@@ -407,8 +407,9 @@ app.post("/agent/tasks", aiRateLimit, requireTaskApiKey, async (req, res) => {
       }
       const privateHost = await isBlockedBrowserTarget(parsed.hostname);
       if (privateHost) return res.status(400).json({ success: false, error: "Private, reserved, or local network targets are not allowed." });
-      queuedTask = encodeQueuedBrowserTask(parsed.href, goal);
-      browserApprovalRequired = getBrowserApprovalRequirement(goal).required;
+      const browserApproval = getBrowserApprovalRequirement(goal);
+      browserApprovalRequired = browserApproval.required;
+      queuedTask = encodeQueuedBrowserTask(parsed.href, goal, browserApproval.reason);
     }
     const task = await store.enqueue(queuedTask, {
       scheduledAt: body.scheduledAt,
@@ -1223,9 +1224,13 @@ if (require.main === module) {
               const output = await runTinyFishAutomation({
                 url: browserTask.url,
                 goal: browserTask.goal,
-                // Queue approval only authorizes starting this task. It must never
-                // satisfy a separate, action-specific approval for payments or deletion.
-                approvalGranted: false
+                // The queue is marked pending only when the browser goal itself is
+                // classified as financial or deletion-related. Approving that exact
+                // queued goal is the user's explicit action-specific authorization.
+                approvalGranted: Boolean(
+                  browserTask.approvalReason &&
+                  task.approvalStatus === "approved"
+                )
               });
               if (!output.configured) throw new Error(output.error || "TinyFish browser automation is not configured.");
               if (output.status === "AWAITING_USER_APPROVAL" || output.approvalRequired) {
