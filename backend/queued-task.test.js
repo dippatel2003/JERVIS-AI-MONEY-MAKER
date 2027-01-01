@@ -14,6 +14,20 @@ test("queued browser payload round-trips without changing URL or goal", () => {
   });
 });
 
+test("queued browser payload preserves only recognized action-specific approval reasons", () => {
+  const encoded = encodeQueuedBrowserTask("https://example.com", "Pay the invoice", "financial_transaction");
+  assert.deepEqual(decodeQueuedBrowserTask(encoded), {
+    url: "https://example.com",
+    goal: "Pay the invoice",
+    approvalReason: "financial_transaction"
+  });
+  const untrustedReason = encodeQueuedBrowserTask("https://example.com", "Read a page", "anything_else");
+  assert.deepEqual(decodeQueuedBrowserTask(untrustedReason), {
+    url: "https://example.com",
+    goal: "Read a page"
+  });
+});
+
 test("ordinary natural-language tasks remain on the AI executor", async () => {
   const calls = [];
   const execute = createQueuedTaskExecutor({
