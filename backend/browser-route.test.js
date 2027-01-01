@@ -49,5 +49,5 @@ test("direct browser route does not depend on Gemini and reports missing TinyFis
   assert.equal(response.status, 503);
   const payload = await response.json();
   assert.equal(payload.success, false);
-  assert.match(payload.error, /TinyFish browser automation is not configured/);
+  assert.match(payload.error, /TinyFish is not configured on Render/);
 });
