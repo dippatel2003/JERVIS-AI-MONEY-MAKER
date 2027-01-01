@@ -51,3 +51,26 @@ test("direct browser route does not depend on Gemini and reports missing TinyFis
   assert.equal(payload.success, false);
   assert.match(payload.error, /TinyFish is not configured on Render/);
 });
+
+test("browser approval gate pauses payment and deletion actions across languages", () => {
+  const { getBrowserApprovalRequirement } = require("./server");
+  const cases = [
+    ["Pay ₹500 on the checkout page", "financial_transaction"],
+    ["ડેટા ડિલીટ કરી નાખો", "data_deletion"],
+    ["पैसे भेज दो", "financial_transaction"],
+    ["删除账户", "data_deletion"],
+    ["pagar la factura", "financial_transaction"],
+    ["borrar la cuenta", "data_deletion"]
+  ];
+  for (const [goal, reason] of cases) {
+    const result = getBrowserApprovalRequirement(goal);
+    assert.equal(result.required, true, goal);
+    assert.equal(result.reason, reason, goal);
+  }
+});
+
+test("browser approval gate allows ordinary read-only public research", () => {
+  const { getBrowserApprovalRequirement } = require("./server");
+  const result = getBrowserApprovalRequirement("Open the public homepage and summarize its product categories.");
+  assert.deepEqual(result, { required: false, reason: null });
+});
