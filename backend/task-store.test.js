@@ -437,7 +437,12 @@ test("rejecting a task persists rejection and prevents worker execution", async 
     async query(sql, params) {
       if (sql === SCHEMA_SQL) return { rows: [] };
       if (sql.includes("SET approval_status")) {
-        return { rows: [fakeRow({ approval_status: params[1], approval_decided_at: new Date() })] };
+        return { rows: [fakeRow({
+          approval_status: params[1],
+          status: params[1] === "rejected" ? "cancelled" : "queued",
+          finished_at: params[1] === "rejected" ? new Date() : null,
+          approval_decided_at: new Date()
+        })] };
       }
       return { rows: [] };
     },
@@ -447,6 +452,8 @@ test("rejecting a task persists rejection and prevents worker execution", async 
   const result = await store.reject("c6ad2f31-79d6-4a68-8b63-6d01e7a36b32");
   assert.equal(result.changed, true);
   assert.equal(result.task.approvalStatus, "rejected");
+  assert.equal(result.task.status, "cancelled");
+  assert.ok(result.task.finishedAt);
 });
 
 
