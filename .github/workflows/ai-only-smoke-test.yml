@@ -34,16 +34,26 @@ jobs:
             echo "::error::Protected agent test needs the existing NEXORA_TASK_API_KEY or TASK_API_KEY Actions secret."
             exit 1
           fi
-          status=$(curl --silent --show-error --max-time 180 \
-            -H "Content-Type: application/json" \
-            -H "Authorization: Bearer $TASK_API_KEY" \
-            -d '{"task":"Use the calculate tool to calculate 19 * 23. Give the exact answer and briefly confirm the calculation tool result."}' \
-            -w '%{http_code}' \
-            https://jervis-ai-money-maker-1.onrender.com/agent/run \
-            -o agent-result.json)
+          status=000
+          for attempt in 1 2 3 4 5; do
+            status=$(curl --silent --show-error --max-time 180 \
+              -H "Content-Type: application/json" \
+              -H "Authorization: Bearer $TASK_API_KEY" \
+              -d '{"task":"Use the calculate tool to calculate 19 * 23. Give the exact answer and briefly confirm the calculation tool result."}' \
+              -w '%{http_code}' \
+              https://jervis-ai-money-maker-1.onrender.com/agent/run \
+              -o agent-result.json || echo 000)
+            if [ "$status" = "200" ] || [ "$status" = "429" ]; then break; fi
+            if [ "$status" = "000" ] || [ "$status" = "502" ] || [ "$status" = "503" ] || [ "$status" = "504" ]; then
+              echo "Render temporarily unavailable; agent retry $attempt/5 (HTTP $status)"
+              sleep 15
+            else
+              break
+            fi
+          done
           echo "Agent HTTP status: $status"
-          cat agent-result.json
-          if node -e 'const r=require("./agent-result.json"); process.exit(r.providerStatus === 429 && /quota|rate limit/i.test(String(r.diagnostic || r.error || "")) ? 0 : 1)'; then
+          if [ "$status" = "200" ] || [ "$status" = "429" ]; then cat agent-result.json; fi
+          if [ "$status" = "429" ] && node -e 'try { const r=require("./agent-result.json"); process.exit(/quota|rate limit/i.test(String(r.diagnostic || r.error || "")) ? 0 : 1); } catch { process.exit(1); }'; then
             echo "::notice::Gemini free-tier quota is exhausted. No paid fallback was attempted."
             exit 0
           fi
