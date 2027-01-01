@@ -17,7 +17,7 @@ jobs:
       - name: Check production health and active model
         run: |
           set -euo pipefail
-          curl -fsS --max-time 30 https://jervis-ai-money-maker-1.onrender.com/health -o health.json
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --max-time 30 https://jervis-ai-money-maker-1.onrender.com/health -o health.json
           node -e '
             const h = require("./health.json");
             if (h.status !== "ok" || h.aiConfigured !== true || h.model !== "gemini-3.5-flash-lite") {
