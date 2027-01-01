@@ -44,12 +44,12 @@ test("direct browser route requires both a URL and a goal", async () => {
   assert.match(payload.error, /URL and a clear browser task goal/);
 });
 
-test("direct browser route does not depend on Gemini and reports missing TinyFish configuration", async () => {
+test("direct browser route does not depend on Gemini and keeps paid TinyFish disabled by default", async () => {
   const response = await post("/agent/browser/run", { url: "https://example.com", goal: "Read the public home page" });
   assert.equal(response.status, 503);
   const payload = await response.json();
   assert.equal(payload.success, false);
-  assert.match(payload.error, /TinyFish is not configured on Render/);
+  assert.match(payload.error, /Paid TinyFish automation is disabled/);
 });
 
 test("browser approval gate pauses payment and deletion actions across languages", () => {
