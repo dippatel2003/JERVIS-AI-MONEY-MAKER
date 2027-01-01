@@ -4,7 +4,15 @@ name: NEXORA Live Agent Smoke Test
 on:
   push:
     branches: ["main"]
+  pull_request:
+    branches: ["main"]
   workflow_dispatch:
+    inputs:
+      run_metered_browser_tests:
+        description: 'Run browser tests that consume TinyFish wallet credits'
+        required: false
+        default: false
+        type: boolean
   schedule:
     - cron: "17 3 * * *"
 
@@ -56,6 +64,32 @@ jobs:
               process.exit(1);
             }
             console.log("Backend healthy; model:", h.model);
+          '
+
+      - name: Verify direct TinyFish browser endpoint without Gemini
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_metered_browser_tests == true && env.TASK_API_KEY != '' }}
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --max-time 660 \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $TASK_API_KEY" \
+            -d '{"url":"https://www.iana.org/domains/reserved","goal":"Read the page heading and identify example.com as a reserved example domain. This is a public read-only test; do not click links or change anything."}' \
+            -w '%{http_code}' \
+            https://jervis-ai-money-maker-1.onrender.com/agent/browser/run \
+            -o direct-browser-result.json)
+          echo "Direct browser HTTP status: $status"
+          cat direct-browser-result.json
+          test "$status" = "200"
+          node -e '
+            const r = require("./direct-browser-result.json");
+            const evidence = JSON.stringify(r.result || {});
+            if (r.success !== true || r.executionStatus !== "completed" ||
+                r.executed !== true || !evidence.includes("IANA-managed Reserved Domains") ||
+                !evidence.includes("example.com")) {
+              console.error("Direct TinyFish browser endpoint failed:", r);
+              process.exit(1);
+            }
+            console.log("Direct TinyFish endpoint passed independently of Gemini.");
           '
 
       - name: Run a harmless live AI calculation task
@@ -201,7 +235,7 @@ jobs:
 
       - name: Verify NEXORA TinyFish browser tool end to end
         id: tinyfish_check
-        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_metered_browser_tests == true && steps.ai_quota_gate.outputs.exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true'
         run: |
           set -euo pipefail
           status=000
@@ -243,7 +277,7 @@ jobs:
           '
 
       - name: Verify PostgreSQL queue and live worker end to end
-        if: ${{ env.TASK_API_KEY != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_metered_browser_tests == true && env.TASK_API_KEY != '' }}
         run: |
           set -euo pipefail
           key="github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
