@@ -201,7 +201,7 @@ jobs:
 
       - name: Verify NEXORA TinyFish browser tool end to end
         id: tinyfish_check
-        if: steps.ai_quota_gate.outputs.exhausted != 'true' && steps.multilingual_check.outputs.quota_exhausted != 'true' && steps.research_check.outputs.quota_exhausted != 'true'
+        if: false # Disabled: this live browser test can consume paid TinyFish credits; run only after explicit user approval.
         run: |
           set -euo pipefail
           status=000
@@ -243,7 +243,7 @@ jobs:
           '
 
       - name: Verify PostgreSQL queue and live worker end to end
-        if: ${{ env.TASK_API_KEY != '' }}
+        if: false # Disabled: queue worker test invokes the paid TinyFish browser; run only after explicit user approval.
         run: |
           set -euo pipefail
           key="github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
