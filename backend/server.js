@@ -116,7 +116,7 @@ app.get("/", (_req, res) => res.status(200).json({
   agentVersion: "1.1.0",
   status: "online",
   capabilities: ["durable-task-queue", "multistep-agent", "calculator", "unit-conversion", "time", "phone-action-proposals", "browser-navigation", "screen-reading", "email-drafts", "whatsapp-drafts", "sms-drafts", "supervised-phone-continuation", "ai-task-policy-screening", "earning-opportunity-evidence-gate", "grounded-google-web-research", "tinyfish-browser-automation", "voice-transcription"],
-  endpoints: ["/health", "/task", "/chat", "/voice/transcribe", "/agent/plan", "/agent/run", "/agent/tasks", "/agent/tasks/:id/approve", "/agent/tasks/:id/reject", "/agent/tasks/:id/cancel"],
+  endpoints: ["/health", "/task", "/chat", "/voice/transcribe", "/agent/plan", "/agent/run", "/agent/browser/run", "/agent/tasks", "/agent/tasks/:id/approve", "/agent/tasks/:id/reject", "/agent/tasks/:id/cancel"],
   taskWorkerEnabled: process.env.TASK_WORKER_ENABLED === "true"
 }));
 
@@ -911,6 +911,46 @@ const AGENT_TOOLS = [{
     }
   ]
 }];
+
+// Direct browser execution is available without a Gemini request. The caller supplies
+// both a public website URL and a clear task goal; TinyFish performs the browser work.
+// Payments, accepting/receiving money, and data deletion remain approval-gated by
+// runTinyFishAutomation before any browser action is started.
+app.post("/agent/browser/run", agentRunRateLimit, requireTaskApiKey, async (req, res) => {
+  const url = req.body && typeof req.body.url === "string" ? req.body.url.trim() : "";
+  const goal = req.body && typeof req.body.goal === "string" ? req.body.goal.trim() : "";
+  if (!url || !goal) {
+    return res.status(400).json({ success: false, error: "Both a public website URL and a clear browser task goal are required." });
+  }
+  if (goal.length > 3000) {
+    return res.status(413).json({ success: false, error: "Browser task goal is too long. Maximum is 3,000 characters." });
+  }
+  try {
+    const output = await runTinyFishAutomation({ url, goal, browserProfile: req.body.browserProfile });
+    if (!output.configured) {
+      return res.status(503).json({ success: false, error: output.error || "TinyFish browser automation is not configured." });
+    }
+    const awaitingApproval = output.status === "AWAITING_USER_APPROVAL" || output.approvalRequired === true;
+    const completed = output.status === "COMPLETED" && output.goalAchieved === true;
+    return res.status(awaitingApproval ? 202 : completed ? 200 : 502).json({
+      success: completed || awaitingApproval,
+      agent: "NEXORA DIRECT BROWSER AGENT",
+      executionStatus: awaitingApproval ? "awaiting_user_approval" : completed ? "completed" : "failed",
+      executed: completed,
+      externalActionsExecuted: completed,
+      result: output,
+      note: awaitingApproval
+        ? "The requested action is waiting for explicit user approval; no browser action was executed."
+        : completed
+          ? "TinyFish reports the browser task completed. Review the returned evidence."
+          : "The browser task did not complete successfully. Review the returned status and error."
+    });
+  } catch (error) {
+    const message = String(error && error.message || "Browser task failed.").slice(0, 500);
+    console.error("NEXORA direct browser task failed:", message);
+    return res.status(502).json({ success: false, executionStatus: "failed", error: message, executed: false });
+  }
+});
 
 // Multi-step agent: creates a plan, invokes safe tools when useful, and returns
 // a final result with an execution log. External actions remain confirmation-gated.
