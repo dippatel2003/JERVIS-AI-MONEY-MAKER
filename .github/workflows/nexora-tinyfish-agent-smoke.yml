@@ -7,6 +7,7 @@ on:
 
 jobs:
   tinyfish-agent:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_metered_browser_tests == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
