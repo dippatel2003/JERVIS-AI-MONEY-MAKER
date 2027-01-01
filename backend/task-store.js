@@ -171,7 +171,10 @@ function createTaskStore(options = {}) {
     }
     const updated = await pool.query(
       `UPDATE nexora_agent_tasks
-       SET approval_status = $2, approval_decided_at = NOW(), updated_at = NOW()
+       SET approval_status = $2,
+           status = CASE WHEN $2 = 'rejected' THEN 'cancelled' ELSE status END,
+           approval_decided_at = NOW(), updated_at = NOW(),
+           finished_at = CASE WHEN $2 = 'rejected' THEN NOW() ELSE finished_at END
        WHERE id = $1 AND status = 'queued' AND approval_status = 'pending'
        RETURNING *`,
       [id, decision]
@@ -255,7 +258,8 @@ function createTaskStore(options = {}) {
       `UPDATE nexora_agent_tasks
        SET status = 'succeeded', result = $2::jsonb, last_error = NULL,
            lease_until = NULL, updated_at = NOW(), finished_at = NOW()
-       WHERE id = $1 AND status = 'running' AND attempts = $3 AND lease_until > NOW() RETURNING *`,
+       WHERE id = $1 AND status = 'running' AND approval_status = 'approved'
+         AND attempts = $3 AND lease_until > NOW() RETURNING *`,
       [id, JSON.stringify(result ?? null), attempt]
     );
     return publicTask(updated.rows[0]);
@@ -282,7 +286,8 @@ function createTaskStore(options = {}) {
              ELSE scheduled_at END,
            last_error = $2, lease_until = NULL, updated_at = NOW(),
            finished_at = CASE WHEN $4::boolean OR attempts < max_attempts THEN NULL ELSE NOW() END
-       WHERE id = $1 AND status = 'running' AND attempts = $3 AND lease_until > NOW() RETURNING *`,
+       WHERE id = $1 AND status = 'running' AND approval_status = 'approved'
+         AND attempts = $3 AND lease_until > NOW() RETURNING *`,
       [id, message, attempt, dailyQuotaExhausted]
     );
     return publicTask(updated.rows[0]);
