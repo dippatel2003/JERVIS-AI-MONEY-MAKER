@@ -5,6 +5,7 @@ const net = require("node:net");
 const dns = require("node:dns").promises;
 const { createTaskStore } = require("./task-store");
 const { createTaskWorker } = require("./task-worker");
+const { encodeQueuedBrowserTask, createQueuedTaskExecutor } = require("./queued-task");
 
 const app = express();
 app.disable("x-powered-by");
@@ -391,13 +392,37 @@ app.post("/agent/tasks", aiRateLimit, requireTaskApiKey, async (req, res) => {
   try {
     const store = getTaskStore();
     if (!store) return res.status(503).json({ success: false, error: "Persistent storage is not configured. Set DATABASE_URL." });
-    const task = await store.enqueue(req.body && req.body.task, {
-      scheduledAt: req.body && req.body.scheduledAt,
-      maxAttempts: req.body && req.body.maxAttempts,
-      requiresApproval: Boolean(req.body && req.body.requiresApproval === true),
-      idempotencyKey: req.get("idempotency-key") || (req.body && req.body.idempotencyKey)
+    const body = req.body || {};
+    let queuedTask = body.task;
+    let browserApprovalRequired = false;
+    if (body.type === "browser") {
+      const url = typeof body.url === "string" ? body.url.trim() : "";
+      const goal = typeof body.goal === "string" ? body.goal.trim() : "";
+      if (!url || !goal) return res.status(400).json({ success: false, error: "Browser tasks require both url and goal." });
+      if (goal.length > 3000) return res.status(413).json({ success: false, error: "Browser task goal is too long. Maximum is 3,000 characters." });
+      let parsed;
+      try { parsed = new URL(url); } catch (_error) { return res.status(400).json({ success: false, error: "A valid public website URL is required." }); }
+      if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
+        return res.status(400).json({ success: false, error: "Only public HTTP/HTTPS website URLs without embedded credentials are allowed." });
+      }
+      const privateHost = await isBlockedBrowserTarget(parsed.hostname);
+      if (privateHost) return res.status(400).json({ success: false, error: "Private, reserved, or local network targets are not allowed." });
+      queuedTask = encodeQueuedBrowserTask(parsed.href, goal);
+      browserApprovalRequired = getBrowserApprovalRequirement(goal).required;
+    }
+    const task = await store.enqueue(queuedTask, {
+      scheduledAt: body.scheduledAt,
+      maxAttempts: body.maxAttempts,
+      requiresApproval: browserApprovalRequired || body.requiresApproval === true,
+      idempotencyKey: req.get("idempotency-key") || body.idempotencyKey
     });
-    return res.status(201).json({ success: true, task, executionStarted: false });
+    return res.status(201).json({
+      success: true,
+      task: browserApprovalRequired ? { ...task, task: "Browser task (details stored securely in task payload)." } : task,
+      executionStarted: false,
+      executionMode: body.type === "browser" ? "tinyfish_browser" : "ai_agent",
+      approvalRequired: browserApprovalRequired
+    });
   } catch (error) {
     return res.status(400).json({ success: false, error: String(error.message || "Could not save task.").slice(0, 300) });
   }
@@ -719,7 +744,7 @@ async function runTinyFishAutomation(args) {
   const privateHost = await isBlockedBrowserTarget(parsed.hostname);
   if (privateHost || !goal) throw new Error(privateHost ? "Private, reserved, or local network targets are not allowed." : "A clear browser automation goal is required.");
   const approval = getBrowserApprovalRequirement(goal);
-  if (approval.required) {
+  if (approval.required && args.approvalGranted !== true) {
     return { configured: true, status: "AWAITING_USER_APPROVAL", goalAchieved: false, approvalRequired: true, approvalReason: approval.reason, error: "This action is paused until the user explicitly approves it. No browser action was executed." };
   }
   const body = { url: parsed.href, goal, browser_profile: args.browserProfile === "stealth" ? "stealth" : "lite", api_integration: "nexora-ai" };
@@ -1163,7 +1188,23 @@ if (require.main === module) {
           store,
           leaseSeconds: 900,
           pollIntervalMs: 5000,
-          execute: async task => {
+          execute: createQueuedTaskExecutor({
+            browser: async (browserTask, task) => {
+              const output = await runTinyFishAutomation({
+                url: browserTask.url,
+                goal: browserTask.goal,
+                approvalGranted: task.approvalStatus === "approved"
+              });
+              if (!output.configured) throw new Error(output.error || "TinyFish browser automation is not configured.");
+              if (output.status === "AWAITING_USER_APPROVAL" || output.approvalRequired) {
+                throw new Error("Browser task requires explicit approval before execution.");
+              }
+              if (output.status !== "COMPLETED" || output.goalAchieved !== true) {
+                throw new Error(String(output.error || "TinyFish did not verify that the browser task completed.").slice(0, 500));
+              }
+              return { success: true, executionMode: "tinyfish_browser", executed: true, externalActionsExecuted: true, result: output };
+            },
+            ai: async task => {
             const response = await fetch(`http://127.0.0.1:${PORT}/agent/run`, {
               method: "POST",
               headers: {
@@ -1178,7 +1219,8 @@ if (require.main === module) {
               throw new Error(String(payload.error || `Agent returned HTTP ${response.status}`).slice(0, 500));
             }
             return payload;
-          }
+            }
+          })
         });
         taskWorkerInstance.start().catch(error => {
           console.error("NEXORA task worker stopped:", error && error.message || error);
