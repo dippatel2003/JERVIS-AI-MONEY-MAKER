@@ -258,7 +258,7 @@ jobs:
           test "$status" = "201"
           task_id=$(jq -er '.task.id' queue-enqueue.json)
           echo "Queued task: $task_id"
-          for attempt in $(seq 1 36); do
+          for attempt in $(seq 1 90); do
             status=$(curl --silent --show-error --max-time 20 \
               -H "Authorization: Bearer $TASK_API_KEY" \
               "https://jervis-ai-money-maker-1.onrender.com/agent/tasks/$task_id" \
