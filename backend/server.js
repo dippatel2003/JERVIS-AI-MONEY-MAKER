@@ -1223,7 +1223,9 @@ if (require.main === module) {
               const output = await runTinyFishAutomation({
                 url: browserTask.url,
                 goal: browserTask.goal,
-                approvalGranted: task.approvalStatus === "approved"
+                // Queue approval only authorizes starting this task. It must never
+                // satisfy a separate, action-specific approval for payments or deletion.
+                approvalGranted: false
               });
               if (!output.configured) throw new Error(output.error || "TinyFish browser automation is not configured.");
               if (output.status === "AWAITING_USER_APPROVAL" || output.approvalRequired) {
