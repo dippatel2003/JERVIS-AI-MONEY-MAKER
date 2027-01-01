@@ -1,0 +1,43 @@
+name: NEXORA AI TinyFish Agent Integration Test
+
+on:
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  tinyfish-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TASK_API_KEY: ${{ secrets.NEXORA_TASK_API_KEY || secrets.TASK_API_KEY }}
+    steps:
+      - name: Check out NEXORA
+        uses: actions/checkout@v4
+      - name: Verify credentials are configured
+        run: test -n "$TASK_API_KEY"
+      - name: Test Gemini agent invoking TinyFish browser automation
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --max-time 660 \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $TASK_API_KEY" \
+            -d '{"task":"Use tinyfish_browser_automation to visit https://www.iana.org/domains/reserved. Read the page heading and one example reserved domain. This is a public read-only test; do not click links or change anything. Report the extracted heading and domain."}' \
+            -w '%{http_code}' \
+            https://jervis-ai-money-maker-1.onrender.com/agent/run \
+            -o tinyfish-agent-result.json)
+          echo "HTTP status: $status"
+          cat tinyfish-agent-result.json
+          test "$status" = "200"
+          node -e '
+            const r = require("./tinyfish-agent-result.json");
+            const tool = (r.toolsUsed || []).find(x => x.tool === "tinyfish_browser_automation");
+            const output = JSON.stringify(tool || {});
+            if (r.success !== true || !tool || tool.status !== "success" ||
+                !output.includes("IANA-managed Reserved Domains") ||
+                !output.includes("example.com")) {
+              console.error("AI-orchestrated TinyFish integration failed:", r);
+              process.exit(1);
+            }
+            console.log("PASS: NEXORA AI agent invoked TinyFish and received live website evidence.");
+          '
