@@ -596,6 +596,22 @@ function evaluateEarningOpportunity(args) {
   const indiaEligibilityEvidence = String(args.indiaEligibilityEvidence || "").slice(0, 2000);
   const payoutEvidence = String(args.payoutEvidence || "").slice(0, 2000);
   const withdrawalEvidence = String(args.withdrawalEvidence || "").slice(0, 1000);
+  const platformUrl = String(args.platformUrl || "").trim();
+  const taskPageUrl = String(args.taskPageUrl || "").trim();
+  const permissionSourceUrl = String(args.permissionSourceUrl || "").trim();
+  const taskId = String(args.taskId || "").trim();
+  function safeHttpsHost(value) {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "https:" && !parsed.username && !parsed.password ? parsed.hostname.toLowerCase() : null;
+    } catch (_error) { return null; }
+  }
+  const platformHost = safeHttpsHost(platformUrl);
+  const taskHost = safeHttpsHost(taskPageUrl);
+  const permissionHost = safeHttpsHost(permissionSourceUrl);
+  const sourceBoundToPlatform = Boolean(platformHost && taskHost && permissionHost &&
+    platformHost === taskHost && platformHost === permissionHost && taskId &&
+    taskPageUrl.startsWith("https://") && permissionSourceUrl.startsWith("https://"));
   const disallowed = /\b(?:human[- ]only|must be done manually|personally perform|no ai|do not use ai|don't use ai|no bots?|no scripts?|captcha|fake reviews?|fake ratings?|fake likes?|multiple accounts?|referral spam|deposit required|paid subscription|identity verification (?:video|photo)|voice recording required|photo submission required|video submission required|bypass(?:ing)? (?:eligibility|location|security))\b/i;
   const permission = /(?:\b(?:allow(?:ed)?|permit(?:ted)?|may use|can use|authori[sz]ed|approved|expressly permitted)\b.{0,160}\b(?:ai|artificial intelligence|automation|automated tools?|bots?|scripts?|browser automation)\b|\b(?:ai|artificial intelligence|automation|automated tools?|bots?|scripts?|browser automation)\b.{0,160}\b(?:allow(?:ed)?|permit(?:ted)?|may use|can use|authori[sz]ed|approved|expressly permitted)\b)/i;
   const india = /\b(?:india|indian|resident of india|based in india|worldwide|global|all countries)\b/i;
@@ -611,7 +627,8 @@ function evaluateEarningOpportunity(args) {
   if (!hasPayoutEvidence) missing.push("Payout method/rate evidence is missing.");
   if (!hasWithdrawalEvidence) missing.push("Minimum withdrawal evidence is missing.");
   if (hasForbidden) missing.push("A disallowed or human-only requirement appears in the task instructions.");
-  const eligibleForReview = hasAiPermission && hasIndiaEvidence && hasPayoutEvidence && hasWithdrawalEvidence && !hasForbidden;
+  if (!sourceBoundToPlatform) missing.push("Official HTTPS platform, exact task page, permission source on the same platform host, and task ID are not all supplied.");
+  const eligibleForReview = hasAiPermission && hasIndiaEvidence && hasPayoutEvidence && hasWithdrawalEvidence && sourceBoundToPlatform && !hasForbidden;
   return {
     decision: hasForbidden ? "reject" : (eligibleForReview ? "candidate_for_human_review_only" : "insufficient_evidence_do_not_accept"),
     checks: {
@@ -619,6 +636,7 @@ function evaluateEarningOpportunity(args) {
       indiaEligibilityEvidencePresent: hasIndiaEvidence,
       payoutEvidencePresent: hasPayoutEvidence,
       minimumWithdrawalEvidencePresent: hasWithdrawalEvidence,
+      taskSpecificSourceUrlsPresent: sourceBoundToPlatform,
       disallowedRequirementFound: hasForbidden
     },
     missingOrWarnings: missing,
@@ -934,9 +952,13 @@ const AGENT_TOOLS = [{
           aiPermissionEvidence: { type: "STRING", description: "Exact task-specific written text explicitly allowing AI, bots, scripts, or browser automation." },
           indiaEligibilityEvidence: { type: "STRING", description: "Exact current written text supporting India eligibility." },
           payoutEvidence: { type: "STRING", description: "Exact current written payout method and rate evidence." },
-          withdrawalEvidence: { type: "STRING", description: "Exact current minimum withdrawal evidence." }
+          withdrawalEvidence: { type: "STRING", description: "Exact current minimum withdrawal evidence." },
+          platformUrl: { type: "STRING", description: "Official HTTPS platform homepage URL." },
+          taskPageUrl: { type: "STRING", description: "Exact HTTPS URL of this task listing or task detail page on the official platform host." },
+          permissionSourceUrl: { type: "STRING", description: "Exact HTTPS URL on the same official platform host where task-specific AI/automation permission is written." },
+          taskId: { type: "STRING", description: "Exact task identifier shown on the official platform task page." }
         },
-        required: ["taskInstructions", "aiPermissionEvidence", "indiaEligibilityEvidence", "payoutEvidence", "withdrawalEvidence"]
+        required: ["taskInstructions", "aiPermissionEvidence", "indiaEligibilityEvidence", "payoutEvidence", "withdrawalEvidence", "platformUrl", "taskPageUrl", "permissionSourceUrl", "taskId"]
       }
     },
     {
