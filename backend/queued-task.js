@@ -1,7 +1,11 @@
 const PREFIX = "NEXORA_BROWSER_TASK:";
 
-function encodeQueuedBrowserTask(url, goal) {
-  return PREFIX + JSON.stringify({ url: String(url || "").trim(), goal: String(goal || "").trim() });
+function encodeQueuedBrowserTask(url, goal, approvalReason = null) {
+  const payload = { url: String(url || "").trim(), goal: String(goal || "").trim() };
+  if (["financial_transaction", "data_deletion"].includes(approvalReason)) {
+    payload.approvalReason = approvalReason;
+  }
+  return PREFIX + JSON.stringify(payload);
 }
 
 function decodeQueuedBrowserTask(taskText) {
@@ -17,7 +21,11 @@ function decodeQueuedBrowserTask(taskText) {
       typeof payload.goal !== "string" || !payload.goal) {
     throw new Error("Stored browser task payload is incomplete.");
   }
-  return { url: payload.url, goal: payload.goal };
+  const result = { url: payload.url, goal: payload.goal };
+  if (["financial_transaction", "data_deletion"].includes(payload.approvalReason)) {
+    result.approvalReason = payload.approvalReason;
+  }
+  return result;
 }
 
 function createQueuedTaskExecutor(options = {}) {
