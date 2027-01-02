@@ -244,6 +244,35 @@ function normalizeResearchSources(chunks) {
   return sources;
 }
 
+
+function getGeminiModelCandidates(env = process.env) {
+  const configured = String(env.GEMINI_FALLBACK_MODELS || "gemini-3.5-flash-lite,gemini-2.5-flash-lite,gemini-2.5-flash")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  return [...new Set([env.GEMINI_MODEL || MODEL_NAME, ...configured])];
+}
+function isGeminiModelFallbackError(error) {
+  const status = Number(error && (error.status || error.statusCode || error.response && error.response.status));
+  const message = String(error && error.message || error || "");
+  return [404, 429, 500, 502, 503, 504].includes(status) ||
+    /quota|resource exhausted|rate.?limit|model.{0,40}(?:not found|unavailable)|not found.{0,40}model|high demand|overloaded/i.test(message);
+}
+async function generateGeminiContentWithFallback(genAI, modelOptions, request) {
+  const attempts = [];
+  for (const modelName of getGeminiModelCandidates()) {
+    try {
+      const model = genAI.getGenerativeModel({ ...modelOptions, model: modelName });
+      const result = await generateContentWithRetry(() => model.generateContent(request));
+      return { result, modelName };
+    } catch (error) {
+      attempts.push(modelName + ": " + String(error && error.message || error).slice(0, 180));
+      if (!isGeminiModelFallbackError(error)) throw error;
+    }
+  }
+  const error = new Error("All configured Gemini free models failed: " + attempts.join(" | "));
+  error.modelAttempts = attempts;
+  throw error;
+}
+
 async function generateContentWithRetry(generate, options = {}) {
   const maxAttempts = Math.min(5, Math.max(1, Number(options.maxAttempts) || 4));
   const wait = typeof options.wait === "function"
@@ -1392,23 +1421,25 @@ app.post("/agent/run", agentRunRateLimit, requireTaskApiKey, async (req, res) =>
 
   try {
     const genAI = new GoogleGenerativeAI(API_KEY);
-    const model = genAI.getGenerativeModel({
+    const modelOptions = {
       model: MODEL_NAME,
       systemInstruction: SYSTEM_INSTRUCTION +
         "\nYou are NEXORA, an action-oriented multi-step assistant. First outline a short plan, then complete the user's task. Do not refuse merely because a task is difficult or unfamiliar: persist through the steps, use available tools, try permitted alternatives, and complete safe authorized parts; explain only genuine blockers and never claim success without evidence. This persistence rule never overrides safety, law, privacy, access controls, or required user approval. Use the provided tools for exact arithmetic, current time, and unit conversions instead of estimating. For online digital earning research, reject tasks requiring personal human performance, human-only judgment, voice/photo/video/identity submissions, CAPTCHA solving, fake reviews/ratings/likes, multiple accounts, referral spam, deposits, paid subscriptions, or bypassing eligibility/location/security controls. Never claim AI or automation is permitted unless exact task-specific written instructions explicitly say so. Use evaluate_task_policy and evaluate_earning_opportunity to screen supplied task-specific policy, India eligibility, payout and withdrawal evidence; a candidate result is not independent verification and must never be treated as permission to submit. Never accept paid or earning tasks, spend money, or access banking/payment accounts. Routine user-authorized website login, account creation, form submission, messaging, and ordinary account updates may proceed through TinyFish without repeated confirmation. Never promise income. If the user clearly asks you to open an allowlisted app, open a URL, search the web, prepare an email draft, tap visible text, enter text, scroll, or go back on the phone, call request_phone_action to create a pending proposal. Never claim it has run until the Android app reports execution after user approval. Use tinyfish_browser_automation for in-scope user-authorized website tasks, including login, account creation, form filling/submission, sending messages or emails, and routine account changes. Do not pause for approval for these routine actions. Before payments or financial transactions, accepting/receiving money, or deleting data, stop and require explicit user approval; the server-side browser guard will pause those actions. Never bypass CAPTCHA, access controls, or security checks. You may call tools in multiple rounds, but use at most 5 tool calls total. Only claim a tool ran if its result is returned. You have no direct Gmail, file-system, broker, or payment-account connector; use the configured TinyFish browser tool only for user-authorized website workflows. You may propose only the limited phone actions exposed by request_phone_action; those proposals require explicit approval in the Android app. Never pretend the proposal is execution. For actions outside the user's authorization, or consequential actions involving payments, receiving money, or deleting data, pause and obtain the specific required confirmation.",
       tools: AGENT_TOOLS,
       generationConfig: { temperature: 0.2, maxOutputTokens: 4096 }
-    });
+    };
     // Use generateContent with explicit role/content messages. The legacy chat
     // helper serializes function responses with role="function", which the
     // current Gemini API rejects (it accepts only user/model roles).
     const history = cleanHistory(req.body.history);
-    const planResult = await generateContentWithRetry(() => model.generateContent({
+    const planAttempt = await generateGeminiContentWithFallback(genAI, modelOptions, {
       contents: [...history, {
         role: "user",
         parts: [{ text: "Make a concise execution plan for this task. Do not answer the task yet.\\nTASK:\\n" + task + researchContext }]
       }]
-    }));
+    });
+    const planResult = planAttempt.result;
+    let activeGeminiModel = planAttempt.modelName;
     const plan = planResult.response.text();
     if (!plan || !plan.trim()) {
       return res.status(502).json({ success: false, error: "Agent could not create a plan. Please retry." });
@@ -1418,7 +1449,9 @@ app.post("/agent/run", agentRunRateLimit, requireTaskApiKey, async (req, res) =>
       role: "user",
       parts: [{ text: "Now carry out the task using the plan. Invoke the available tools whenever useful, then provide the finished answer.\\nTASK:\\n" + task + researchContext + "\\nPLAN:\\n" + plan }]
     }];
-    let result = await generateContentWithRetry(() => model.generateContent({ contents, tools: AGENT_TOOLS }));
+    let resultAttempt = await generateGeminiContentWithFallback(genAI, modelOptions, { contents, tools: AGENT_TOOLS });
+    let result = resultAttempt.result;
+    activeGeminiModel = resultAttempt.modelName;
     const toolLog = [];
     // If provider search quota is unavailable, create a supervised Android
     // browser-search proposal deterministically instead of relying on the model
@@ -1463,7 +1496,9 @@ app.post("/agent/run", agentRunRateLimit, requireTaskApiKey, async (req, res) =>
       }
       if (!responseParts.length) break;
       contents.push({ role: "user", parts: responseParts });
-      result = await generateContentWithRetry(() => model.generateContent({ contents, tools: AGENT_TOOLS }));
+      resultAttempt = await generateGeminiContentWithFallback(genAI, modelOptions, { contents, tools: AGENT_TOOLS });
+      result = resultAttempt.result;
+      activeGeminiModel = resultAttempt.modelName;
     }
     // A sixth model response may still request tools after the five-round
     // execution budget. Detect that state and return a truthful partial result
@@ -1495,7 +1530,7 @@ app.post("/agent/run", agentRunRateLimit, requireTaskApiKey, async (req, res) =>
       researchError,
       toolsUsed: toolLog,
       pendingActions,
-      model: MODEL_NAME,
+      model: activeGeminiModel,
       mode: "agent",
       executed: Boolean(research) || toolLog.some(item => item.tool !== "request_phone_action" && item.status === "success"),
       externalActionsExecuted: toolLog.some(item => item.tool === "tinyfish_browser_automation" && item.status === "success"),
