@@ -303,12 +303,12 @@ async function generateWithOpenAICompatibleProvider(provider, task, history, mod
     groq: {
       key: process.env.GROQ_API_KEY,
       url: "https://api.groq.com/openai/v1/chat/completions",
-      model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile"
+      model: process.env.GROQ_MODEL || "openai/gpt-oss-120b"
     },
     openrouter: {
       key: process.env.OPENROUTER_API_KEY,
       url: "https://openrouter.ai/api/v1/chat/completions",
-      model: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free"
+      model: process.env.OPENROUTER_MODEL || "openrouter/free"
     },
     mistral: {
       key: process.env.MISTRAL_API_KEY,
