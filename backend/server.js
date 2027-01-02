@@ -1336,7 +1336,7 @@ app.post("/agent/run", agentRunRateLimit, requireTaskApiKey, async (req, res) =>
       return res.status(200).json(output);
     } catch (fallbackError) {
       console.error("NEXORA fallback agent chain failed:", String(fallbackError && fallbackError.message || fallbackError).slice(0, 600));
-      if (!API_KEY || process.env.GEMINI_FALLBACK !== "true") {
+      if (!API_KEY || !isGeminiFallbackEnabled()) {
         return res.status(503).json({
           success: false,
           error: "No available non-Gemini AI provider could run the agent. Configure a working free-first provider key in Render; Gemini fallback is disabled by default.",
