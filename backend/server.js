@@ -71,6 +71,14 @@ const voiceRateLimit = createRateLimiter(
 const PORT = Number(process.env.PORT || 10000);
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+function hasNonGeminiProviderConfigured() {
+  return Boolean(process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY || process.env.SAMBANOVA_API_KEY || (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID));
+}
+function isGeminiFallbackEnabled() {
+  // Keep the existing service usable during initial provider setup, but stop
+  // relying on Gemini as soon as any non-Gemini provider key is configured.
+  return process.env.GEMINI_FALLBACK === "true" || !hasNonGeminiProviderConfigured();
+}
 const TINYFISH_API_KEY = process.env.TINYFISH_API_KEY || "";
 // TinyFish is metered. Keep paid browser execution disabled unless the user has
 // explicitly authorized spending and an operator enables this server-side flag.
@@ -130,11 +138,11 @@ app.get("/health", (_req, res) => res.status(200).json({
   success: true,
   status: "ok",
   agentVersion: "1.1.0",
-  aiConfigured: Boolean((API_KEY && (process.env.GEMINI_PRIMARY === "true" || process.env.GEMINI_FALLBACK === "true")) || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY || process.env.SAMBANOVA_API_KEY || (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)),
+  aiConfigured: Boolean((API_KEY && (process.env.GEMINI_PRIMARY === "true" || isGeminiFallbackEnabled())) || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY || process.env.SAMBANOVA_API_KEY || (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)),
   geminiKeyConfigured: Boolean(API_KEY),
-  geminiEnabled: Boolean(API_KEY && (process.env.GEMINI_PRIMARY === "true" || process.env.GEMINI_FALLBACK === "true")),
+  geminiEnabled: Boolean(API_KEY && (process.env.GEMINI_PRIMARY === "true" || isGeminiFallbackEnabled())),
   configuredAiProviders: [
-    ...(API_KEY && (process.env.GEMINI_PRIMARY === "true" || process.env.GEMINI_FALLBACK === "true") ? ["gemini"] : []),
+    ...(API_KEY && (process.env.GEMINI_PRIMARY === "true" || isGeminiFallbackEnabled()) ? ["gemini"] : []),
     ...(process.env.GROQ_API_KEY ? ["groq"] : []),
     ...(process.env.OPENROUTER_API_KEY ? ["openrouter"] : []),
     ...(process.env.MISTRAL_API_KEY ? ["mistral"] : []),
@@ -172,7 +180,7 @@ function validateTask(req, res) {
     return null;
   }
   const hasAnyProvider = Boolean(
-    (API_KEY && (process.env.GEMINI_PRIMARY === "true" || process.env.GEMINI_FALLBACK === "true")) ||
+    (API_KEY && (process.env.GEMINI_PRIMARY === "true" || isGeminiFallbackEnabled())) ||
     process.env.GROQ_API_KEY ||
     process.env.OPENROUTER_API_KEY ||
     process.env.MISTRAL_API_KEY ||
@@ -401,7 +409,7 @@ async function generateWithFallback(task, history, mode) {
       attempts.push(provider + ": " + String(error && error.message || error).slice(0, 180));
     }
   }
-  if (API_KEY && process.env.GEMINI_FALLBACK === "true") {
+  if (API_KEY && isGeminiFallbackEnabled()) {
     try {
       const genAI = new GoogleGenerativeAI(API_KEY);
       const model = genAI.getGenerativeModel({
