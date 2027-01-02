@@ -1,6 +1,6 @@
 # NEXORA AI
 
-Multilingual AI assistant with a server-side Gemini backend and an Android client.
+Multilingual AI assistant with a free-first, multi-provider backend and an Android client.
 
 ## Backend
 
@@ -31,7 +31,7 @@ The agent can invoke:
 - `evaluate_task_policy` — conservatively screens supplied task instructions for explicit task-specific AI/automation permission and disallowed requirements; screening only, never submits work
 - `evaluate_earning_opportunity` — checks whether supplied evidence covers AI permission, India eligibility, payout and minimum withdrawal, and flags prohibited requirements; evidence-presence screening only
 
-The response includes a plan, final answer, a `toolsUsed` execution log, and grounded research sources when web research is triggered. Requests mentioning current/latest information, online research, earning opportunities, competitors, market research, prices, or suppliers trigger a separate Google Search-grounded research pass before the agent plans and executes. The response exposes source titles, URLs, and search queries; if Google Search grounding is blocked by provider quota, the response reports the failure and can propose an approval-gated Android browser search instead of pretending a live search occurred. Google Search grounding may require available Gemini API quota/billing; a configured API key alone does not guarantee search quota.
+The response includes a plan, final answer, a `toolsUsed` execution log, and grounded research sources when web research is enabled. Gemini Google Search grounding is OFF by default and can be enabled only by setting `GEMINI_WEB_RESEARCH_ENABLED=true`; it requires working Gemini API quota. Without it, NEXORA uses its non-Gemini agent providers first and reports live research as unavailable unless a permitted browser-search tool is separately enabled. It must never claim a live search occurred when no source was retrieved.
 
 ### TinyFish browser integration
 
@@ -40,8 +40,18 @@ TinyFish is configured server-side with `TINYFISH_API_KEY`. The key must remain 
 ## Configuration
 
 Set these environment variables in the hosting service:
-- `GEMINI_API_KEY` — required; keep it server-side and never put it in the Android app.
+Free-first AI provider keys (keep every key server-side; never put them in the Android app):
+- `GROQ_API_KEY` — Groq; default model `openai/gpt-oss-120b`.
+- `OPENROUTER_API_KEY` — OpenRouter; default model `openrouter/free` (free-model router only).
+- `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` — Cloudflare Workers AI; usage is subject to the account's free Neurons allowance and model eligibility.
+- `NVIDIA_API_KEY` — NVIDIA NIM API; model access and free prototyping limits are controlled by NVIDIA and may vary.
+- `COHERE_API_KEY` — Cohere trial API; free trial is limited and not permitted for production/commercial use. Default model `command-r7b-12-2024`.
+- `MISTRAL_API_KEY` — Mistral API; plan and model limits depend on the account.
+- `SAMBANOVA_API_KEY` — SambaNova Cloud; plan and model limits depend on the account.
+- `GEMINI_API_KEY` — optional last-resort provider; keep it server-side.
 - `GEMINI_MODEL` — optional; defaults to `gemini-3.5-flash-lite`.
+- `GEMINI_PRIMARY=true` — optional override to try Gemini before other providers (default is non-Gemini first).
+- `GEMINI_WEB_RESEARCH_ENABLED=true` — optional; explicitly enables Gemini Google Search grounding (off by default).
 - `TINYFISH_API_KEY` — required for TinyFish browser automation, including public-page research and user-authorized routine website workflows; keep it server-side.
 - `DATABASE_URL`, `NEXORA_TASK_API_KEY` (preferred; `TASK_API_KEY` is also supported), and `TASK_WORKER_ENABLED=true` — required to enable the authenticated persistent task queue and its in-process worker.
 
