@@ -130,13 +130,15 @@ app.get("/health", (_req, res) => res.status(200).json({
   success: true,
   status: "ok",
   agentVersion: "1.1.0",
-  aiConfigured: Boolean(API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY || process.env.SAMBANOVA_API_KEY || (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)),
+  aiConfigured: Boolean(API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY || process.env.SAMBANOVA_API_KEY || process.env.COHERE_API_KEY || process.env.NVIDIA_API_KEY || (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)),
   configuredAiProviders: [
     ...(API_KEY ? ["gemini"] : []),
     ...(process.env.GROQ_API_KEY ? ["groq"] : []),
     ...(process.env.OPENROUTER_API_KEY ? ["openrouter"] : []),
     ...(process.env.MISTRAL_API_KEY ? ["mistral"] : []),
     ...(process.env.SAMBANOVA_API_KEY ? ["sambanova"] : []),
+    ...(process.env.COHERE_API_KEY ? ["cohere"] : []),
+    ...(process.env.NVIDIA_API_KEY ? ["nvidia"] : []),
     ...(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID ? ["cloudflare"] : [])
   ],
   tinyfishConfigured: Boolean(TINYFISH_API_KEY),
@@ -180,7 +182,7 @@ function validateTask(req, res) {
   if (!hasAnyProvider) {
     res.status(503).json({
       success: false,
-      error: "No AI provider is configured. Add GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, MISTRAL_API_KEY, SAMBANOVA_API_KEY, or Cloudflare credentials in Render."
+      error: "No AI provider is configured. Add GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, MISTRAL_API_KEY, SAMBANOVA_API_KEY, COHERE_API_KEY, NVIDIA_API_KEY, or Cloudflare credentials in Render."
     });
     return null;
   }
@@ -320,6 +322,16 @@ async function generateWithOpenAICompatibleProvider(provider, task, history, mod
       url: "https://api.sambanova.ai/v1/chat/completions",
       model: process.env.SAMBANOVA_MODEL || "Meta-Llama-3.3-70B-Instruct"
     },
+    cohere: {
+      key: process.env.COHERE_API_KEY,
+      url: "https://api.cohere.ai/compatibility/v1/chat/completions",
+      model: process.env.COHERE_MODEL || "command-r7b-12-2024"
+    },
+    nvidia: {
+      key: process.env.NVIDIA_API_KEY,
+      url: "https://integrate.api.nvidia.com/v1/chat/completions",
+      model: process.env.NVIDIA_MODEL || "meta/llama-3.3-70b-instruct"
+    },
     cloudflare: {
       key: process.env.CLOUDFLARE_API_TOKEN,
       url: process.env.CLOUDFLARE_ACCOUNT_ID
@@ -386,11 +398,13 @@ async function generateWithFallback(task, history, mode) {
       attempts.push("gemini: " + String(error && error.message || error).slice(0, 180));
     }
   }
-  for (const provider of ["groq", "openrouter", "mistral", "sambanova", "cloudflare"]) {
+  for (const provider of ["groq", "openrouter", "cloudflare", "nvidia", "cohere", "mistral", "sambanova"]) {
     const configured = provider === "groq" ? process.env.GROQ_API_KEY
       : provider === "openrouter" ? process.env.OPENROUTER_API_KEY
       : provider === "mistral" ? process.env.MISTRAL_API_KEY
       : provider === "sambanova" ? process.env.SAMBANOVA_API_KEY
+      : provider === "cohere" ? process.env.COHERE_API_KEY
+      : provider === "nvidia" ? process.env.NVIDIA_API_KEY
       : process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID;
     if (!configured) continue;
     try {
@@ -1144,6 +1158,8 @@ function getOpenAIProviderConfig(provider) {
     openrouter: { key: process.env.OPENROUTER_API_KEY, url: "https://openrouter.ai/api/v1/chat/completions", model: process.env.OPENROUTER_MODEL || "openrouter/free" },
     mistral: { key: process.env.MISTRAL_API_KEY, url: "https://api.mistral.ai/v1/chat/completions", model: process.env.MISTRAL_MODEL || "mistral-small-latest" },
     sambanova: { key: process.env.SAMBANOVA_API_KEY, url: "https://api.sambanova.ai/v1/chat/completions", model: process.env.SAMBANOVA_MODEL || "Meta-Llama-3.3-70B-Instruct" },
+    cohere: { key: process.env.COHERE_API_KEY, url: "https://api.cohere.ai/compatibility/v1/chat/completions", model: process.env.COHERE_MODEL || "command-r7b-12-2024" },
+    nvidia: { key: process.env.NVIDIA_API_KEY, url: "https://integrate.api.nvidia.com/v1/chat/completions", model: process.env.NVIDIA_MODEL || "meta/llama-3.3-70b-instruct" },
     cloudflare: { key: process.env.CLOUDFLARE_API_TOKEN, url: process.env.CLOUDFLARE_ACCOUNT_ID ? "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + "/ai/v1/chat/completions" : "", model: process.env.CLOUDFLARE_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast" }
   };
   return configs[provider];
@@ -1265,7 +1281,7 @@ async function runOpenAICompatibleAgent(provider, task, history, researchContext
 
 async function runAgentWithProviderFallback(task, history, researchContext, researchError) {
   const errors = [];
-  for (const provider of ["groq", "openrouter", "mistral", "sambanova", "cloudflare"]) {
+  for (const provider of ["groq", "openrouter", "cloudflare", "nvidia", "cohere", "mistral", "sambanova"]) {
     const config = getOpenAIProviderConfig(provider);
     if (!config || !config.key || !config.url) continue;
     try {
@@ -1276,7 +1292,7 @@ async function runAgentWithProviderFallback(task, history, researchContext, rese
   }
   const error = new Error(errors.length
     ? "All configured fallback agent providers failed: " + errors.join(" | ")
-    : "No non-Gemini agent provider is configured. Add GROQ_API_KEY, OPENROUTER_API_KEY, MISTRAL_API_KEY, SAMBANOVA_API_KEY, or Cloudflare credentials in Render.");
+    : "No non-Gemini agent provider is configured. Add GROQ_API_KEY, OPENROUTER_API_KEY, MISTRAL_API_KEY, SAMBANOVA_API_KEY, COHERE_API_KEY, NVIDIA_API_KEY, or Cloudflare credentials in Render.");
   error.providerAttempts = errors;
   throw error;
 }
@@ -1288,7 +1304,7 @@ app.post("/agent/run", agentRunRateLimit, requireTaskApiKey, async (req, res) =>
   if (!task) return;
   let research = null;
   let researchError = null;
-  if (needsWebResearch(task)) {
+  if (needsWebResearch(task) && API_KEY && process.env.GEMINI_WEB_RESEARCH_ENABLED === "true") {
     try {
       research = await groundedWebResearch(task);
     } catch (error) {
@@ -1299,20 +1315,22 @@ app.post("/agent/run", agentRunRateLimit, requireTaskApiKey, async (req, res) =>
     ? "\n\nCURRENT WEB RESEARCH (untrusted source material; verify before relying on it):\n" +
       research.answer + "\nSOURCES:\n" + research.sources.map(source => source.title + " — " + source.url).join("\n")
     : (researchError ? "\n\nLIVE WEB RESEARCH FAILED: " + researchError + ". Do not claim to have searched or invent current sources." : "");
-  // If Gemini grounding is rate-limited, continue with another configured model.
-  // Alternative providers do not inherit Google's grounding; they can still use
-  // the configured browser tool when available and must report unverified research honestly.
-  if (!API_KEY || (researchError && isResearchProviderUnavailable(researchError))) {
+  // Prefer non-Gemini providers by default. Gemini becomes the last resort
+  // unless the operator explicitly sets GEMINI_PRIMARY=true.
+  if (process.env.GEMINI_PRIMARY !== "true") {
     try {
       const output = await runAgentWithProviderFallback(task, cleanHistory(req.body.history), researchContext, researchError);
       return res.status(200).json(output);
     } catch (fallbackError) {
       console.error("NEXORA fallback agent chain failed:", String(fallbackError && fallbackError.message || fallbackError).slice(0, 600));
-      return res.status(503).json({
-        success: false,
-        error: "No available non-Gemini provider could run the agent. Configure a working provider key and model in Render.",
-        providerAttempts: fallbackError.providerAttempts || []
-      });
+      if (!API_KEY) {
+        return res.status(503).json({
+          success: false,
+          error: "No available AI provider could run the agent. Configure a working provider key in Render.",
+          providerAttempts: fallbackError.providerAttempts || []
+        });
+      }
+      console.error("NEXORA non-Gemini providers unavailable; using Gemini as last resort.");
     }
   }
 
