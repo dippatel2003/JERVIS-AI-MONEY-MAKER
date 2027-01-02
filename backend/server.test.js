@@ -762,3 +762,33 @@ test("TinyFish approval guard pauses high-signal financial and deletion actions 
     assert.equal(getBrowserApprovalRequirement(goal).reason, "data_deletion", goal);
   }
 });
+
+
+test("AI provider fallback order includes every configured independent provider", () => {
+  const { getAiProviderOrder, getConfiguredAiProviders, isGeminiFallbackEnabled } = require("../backend/server");
+  const env = {
+    GROQ_API_KEY: "test", OPENROUTER_API_KEY: "test", CLOUDFLARE_API_TOKEN: "test",
+    CLOUDFLARE_ACCOUNT_ID: "account", COHERE_API_KEY: "test", NVIDIA_API_KEY: "test",
+    MISTRAL_API_KEY: "test", SAMBANOVA_API_KEY: "test", CEREBRAS_API_KEY: "test",
+    GEMINI_API_KEY: "test"
+  };
+  assert.deepEqual(getAiProviderOrder(env), [
+    "groq", "cloudflare", "cohere", "nvidia", "openrouter", "mistral", "sambanova", "cerebras"
+  ]);
+  assert.equal(isGeminiFallbackEnabled(env), false);
+  assert.deepEqual(getConfiguredAiProviders(env), getAiProviderOrder(env));
+});
+
+test("Gemini is retained as final fallback when no alternative provider is configured", () => {
+  const { getConfiguredAiProviders, isGeminiFallbackEnabled } = require("../backend/server");
+  const env = { GEMINI_API_KEY: "test" };
+  assert.equal(isGeminiFallbackEnabled(env), true);
+  assert.deepEqual(getConfiguredAiProviders(env), ["gemini"]);
+});
+
+test("Gemini can be explicitly retained as a fallback after other providers are configured", () => {
+  const { getConfiguredAiProviders, isGeminiFallbackEnabled } = require("../backend/server");
+  const env = { GEMINI_API_KEY: "test", GROQ_API_KEY: "test", GEMINI_FALLBACK: "true" };
+  assert.equal(isGeminiFallbackEnabled(env), true);
+  assert.deepEqual(getConfiguredAiProviders(env), ["gemini", "groq"]);
+});
