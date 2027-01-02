@@ -177,6 +177,8 @@ function validateTask(req, res) {
     process.env.OPENROUTER_API_KEY ||
     process.env.MISTRAL_API_KEY ||
     process.env.SAMBANOVA_API_KEY ||
+    process.env.COHERE_API_KEY ||
+    process.env.NVIDIA_API_KEY ||
     (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)
   );
   if (!hasAnyProvider) {
