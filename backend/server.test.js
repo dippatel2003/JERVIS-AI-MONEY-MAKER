@@ -770,10 +770,13 @@ test("AI provider fallback order includes every configured independent provider"
     GROQ_API_KEY: "test", OPENROUTER_API_KEY: "test", CLOUDFLARE_API_TOKEN: "test",
     CLOUDFLARE_ACCOUNT_ID: "account", COHERE_API_KEY: "test", NVIDIA_API_KEY: "test",
     MISTRAL_API_KEY: "test", SAMBANOVA_API_KEY: "test", CEREBRAS_API_KEY: "test",
-    GEMINI_API_KEY: "test"
+    GEMINI_API_KEY: "test", ZAI_API_KEY: "test", DEEPSEEK_API_KEY: "test",
+    DEEPINFRA_API_KEY: "test", TOGETHER_API_KEY: "test", HF_TOKEN: "test", SILICONFLOW_API_KEY: "test",
+    NEXORA_PAID_AI_PROVIDERS_ENABLED: "true"
   };
   assert.deepEqual(getAiProviderOrder(env), [
-    "groq", "cloudflare", "cohere", "nvidia", "openrouter", "mistral", "sambanova", "cerebras"
+    "groq", "cloudflare", "cohere", "nvidia", "openrouter", "mistral", "sambanova", "cerebras",
+    "zai", "deepseek", "deepinfra", "together", "huggingface", "siliconflow"
   ]);
   assert.equal(isGeminiFallbackEnabled(env), true);
   assert.deepEqual(getConfiguredAiProviders(env), [...getAiProviderOrder(env), "gemini"]);
@@ -798,4 +801,20 @@ test("Gemini fallback can be explicitly disabled", () => {
   const env = { GEMINI_API_KEY: "test", GROQ_API_KEY: "test", GEMINI_FALLBACK: "false" };
   assert.equal(isGeminiFallbackEnabled(env), false);
   assert.deepEqual(getConfiguredAiProviders(env), ["groq"]);
+});
+
+
+test("paid AI providers stay disabled unless explicitly enabled", () => {
+  const { getAiProviderOrder, isPaidAiProvidersEnabled } = require("../backend/server");
+  const env = { GROQ_API_KEY: "free-key", DEEPSEEK_API_KEY: "paid-key", DEEPINFRA_API_KEY: "paid-key", TOGETHER_API_KEY: "paid-key", HF_TOKEN: "paid-key", SILICONFLOW_API_KEY: "paid-key" };
+  assert.equal(isPaidAiProvidersEnabled(env), false);
+  assert.deepEqual(getAiProviderOrder(env), ["groq"]);
+  env.NEXORA_PAID_AI_PROVIDERS_ENABLED = "true";
+  assert.equal(isPaidAiProvidersEnabled(env), true);
+  assert.deepEqual(getAiProviderOrder(env), ["groq", "deepseek", "deepinfra", "together", "huggingface", "siliconflow"]);
+});
+
+test("Z.AI provider is included when its API key is configured", () => {
+  const { getAiProviderOrder } = require("../backend/server");
+  assert.deepEqual(getAiProviderOrder({ ZAI_API_KEY: "test" }), ["zai"]);
 });
