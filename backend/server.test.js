@@ -790,7 +790,7 @@ test("Gemini can be explicitly retained as a fallback after other providers are 
   const { getConfiguredAiProviders, isGeminiFallbackEnabled } = require("../backend/server");
   const env = { GEMINI_API_KEY: "test", GROQ_API_KEY: "test", GEMINI_FALLBACK: "true" };
   assert.equal(isGeminiFallbackEnabled(env), true);
-  assert.deepEqual(getConfiguredAiProviders(env), ["gemini", "groq"]);
+  assert.deepEqual(getConfiguredAiProviders(env), ["groq", "gemini"]);
 });
 
 test("Gemini fallback can be explicitly disabled", () => {
