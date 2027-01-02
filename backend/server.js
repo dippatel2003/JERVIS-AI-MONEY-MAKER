@@ -130,7 +130,15 @@ app.get("/health", (_req, res) => res.status(200).json({
   success: true,
   status: "ok",
   agentVersion: "1.1.0",
-  aiConfigured: Boolean(API_KEY),
+  aiConfigured: Boolean(API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY || process.env.SAMBANOVA_API_KEY || (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)),
+  configuredAiProviders: [
+    ...(API_KEY ? ["gemini"] : []),
+    ...(process.env.GROQ_API_KEY ? ["groq"] : []),
+    ...(process.env.OPENROUTER_API_KEY ? ["openrouter"] : []),
+    ...(process.env.MISTRAL_API_KEY ? ["mistral"] : []),
+    ...(process.env.SAMBANOVA_API_KEY ? ["sambanova"] : []),
+    ...(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID ? ["cloudflare"] : [])
+  ],
   tinyfishConfigured: Boolean(TINYFISH_API_KEY),
   tinyfishSpendingEnabled: isTinyFishSpendingEnabled(),
   model: MODEL_NAME,
@@ -161,10 +169,18 @@ function validateTask(req, res) {
     res.status(413).json({ success: false, error: "Task is too long. Maximum is 12,000 characters." });
     return null;
   }
-  if (!API_KEY) {
+  const hasAnyProvider = Boolean(
+    API_KEY ||
+    process.env.GROQ_API_KEY ||
+    process.env.OPENROUTER_API_KEY ||
+    process.env.MISTRAL_API_KEY ||
+    process.env.SAMBANOVA_API_KEY ||
+    (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)
+  );
+  if (!hasAnyProvider) {
     res.status(503).json({
       success: false,
-      error: "AI is not configured on the server. Set GEMINI_API_KEY in the Render environment."
+      error: "No AI provider is configured. Add GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, MISTRAL_API_KEY, SAMBANOVA_API_KEY, or Cloudflare credentials in Render."
     });
     return null;
   }
