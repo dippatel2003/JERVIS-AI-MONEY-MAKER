@@ -71,13 +71,33 @@ const voiceRateLimit = createRateLimiter(
 const PORT = Number(process.env.PORT || 10000);
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-function hasNonGeminiProviderConfigured() {
-  return Boolean(process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY || process.env.SAMBANOVA_API_KEY || (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID));
+const AI_PROVIDER_ORDER = ["groq", "cloudflare", "cohere", "nvidia", "openrouter", "mistral", "sambanova", "cerebras"];
+function hasNonGeminiProviderConfigured(env = process.env) {
+  return Boolean(env.GROQ_API_KEY || env.OPENROUTER_API_KEY || env.MISTRAL_API_KEY ||
+    env.SAMBANOVA_API_KEY || env.COHERE_API_KEY || env.NVIDIA_API_KEY ||
+    env.CEREBRAS_API_KEY || (env.CLOUDFLARE_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID));
 }
-function isGeminiFallbackEnabled() {
-  // Keep the existing service usable during initial provider setup, but stop
-  // relying on Gemini as soon as any non-Gemini provider key is configured.
-  return process.env.GEMINI_FALLBACK === "true" || !hasNonGeminiProviderConfigured();
+function isGeminiFallbackEnabled(env = process.env) {
+  // Gemini is bootstrap/final fallback only; it is not preferred once another provider is configured.
+  return env.GEMINI_FALLBACK === "true" || !hasNonGeminiProviderConfigured(env);
+}
+function isAiProviderConfigured(provider, env = process.env) {
+  if (provider === "cloudflare") return Boolean(env.CLOUDFLARE_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID);
+  const keys = {
+    groq: "GROQ_API_KEY", cohere: "COHERE_API_KEY", nvidia: "NVIDIA_API_KEY",
+    openrouter: "OPENROUTER_API_KEY", mistral: "MISTRAL_API_KEY",
+    sambanova: "SAMBANOVA_API_KEY", cerebras: "CEREBRAS_API_KEY"
+  };
+  return Boolean(keys[provider] && env[keys[provider]]);
+}
+function getAiProviderOrder(env = process.env) {
+  return AI_PROVIDER_ORDER.filter(provider => isAiProviderConfigured(provider, env));
+}
+function getConfiguredAiProviders(env = process.env) {
+  const providers = [];
+  if ((env.GEMINI_API_KEY || env.GOOGLE_API_KEY) &&
+      (env.GEMINI_PRIMARY === "true" || isGeminiFallbackEnabled(env))) providers.push("gemini");
+  return providers.concat(getAiProviderOrder(env));
 }
 const TINYFISH_API_KEY = process.env.TINYFISH_API_KEY || "";
 // TinyFish is metered. Keep paid browser execution disabled unless the user has
@@ -138,17 +158,11 @@ app.get("/health", (_req, res) => res.status(200).json({
   success: true,
   status: "ok",
   agentVersion: "1.1.0",
-  aiConfigured: Boolean((API_KEY && (process.env.GEMINI_PRIMARY === "true" || isGeminiFallbackEnabled())) || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY || process.env.SAMBANOVA_API_KEY || (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)),
+  aiConfigured: getConfiguredAiProviders().length > 0,
   geminiKeyConfigured: Boolean(API_KEY),
   geminiEnabled: Boolean(API_KEY && (process.env.GEMINI_PRIMARY === "true" || isGeminiFallbackEnabled())),
-  configuredAiProviders: [
-    ...(API_KEY && (process.env.GEMINI_PRIMARY === "true" || isGeminiFallbackEnabled()) ? ["gemini"] : []),
-    ...(process.env.GROQ_API_KEY ? ["groq"] : []),
-    ...(process.env.OPENROUTER_API_KEY ? ["openrouter"] : []),
-    ...(process.env.MISTRAL_API_KEY ? ["mistral"] : []),
-    ...(process.env.SAMBANOVA_API_KEY ? ["sambanova"] : []),
-    ...(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID ? ["cloudflare"] : [])
-  ],
+  configuredAiProviders: getConfiguredAiProviders(),
+  aiProviderFallbackOrder: getAiProviderOrder(),
   tinyfishConfigured: Boolean(TINYFISH_API_KEY),
   tinyfishSpendingEnabled: isTinyFishSpendingEnabled(),
   model: MODEL_NAME,
@@ -336,6 +350,21 @@ async function generateWithOpenAICompatibleProvider(provider, task, history, mod
         ? "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + "/ai/v1/chat/completions"
         : "",
       model: process.env.CLOUDFLARE_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    },
+    cohere: {
+      key: process.env.COHERE_API_KEY,
+      url: "https://api.cohere.com/compatibility/v1/chat/completions",
+      model: process.env.COHERE_MODEL || "command-r-plus-08-2024"
+    },
+    nvidia: {
+      key: process.env.NVIDIA_API_KEY,
+      url: "https://integrate.api.nvidia.com/v1/chat/completions",
+      model: process.env.NVIDIA_MODEL || "meta/llama-3.3-70b-instruct"
+    },
+    cerebras: {
+      key: process.env.CEREBRAS_API_KEY,
+      url: "https://api.cerebras.ai/v1/chat/completions",
+      model: process.env.CEREBRAS_MODEL || "gpt-oss-120b"
     }
   };
   const config = providers[provider];
@@ -396,13 +425,8 @@ async function generateWithFallback(task, history, mode) {
       attempts.push("gemini: " + String(error && error.message || error).slice(0, 180));
     }
   }
-  for (const provider of ["groq", "openrouter", "cloudflare", "mistral", "sambanova"]) {
-    const configured = provider === "groq" ? process.env.GROQ_API_KEY
-      : provider === "openrouter" ? process.env.OPENROUTER_API_KEY
-      : provider === "mistral" ? process.env.MISTRAL_API_KEY
-      : provider === "sambanova" ? process.env.SAMBANOVA_API_KEY
-      : process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID;
-    if (!configured) continue;
+  for (const provider of AI_PROVIDER_ORDER) {
+    if (!isAiProviderConfigured(provider)) continue;
     try {
       return await generateWithOpenAICompatibleProvider(provider, task, cleanHistory(history), mode);
     } catch (error) {
@@ -1555,4 +1579,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, getBrowserApprovalRequirement, isSuccessfulAgentToolResult, isResearchProviderUnavailable, isTinyFishSpendingEnabled };
+module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, getBrowserApprovalRequirement, isSuccessfulAgentToolResult, isResearchProviderUnavailable, isTinyFishSpendingEnabled, getAiProviderOrder, getConfiguredAiProviders, isGeminiFallbackEnabled };
