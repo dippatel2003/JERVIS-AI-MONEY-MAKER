@@ -381,7 +381,7 @@ async function generateWithOpenAICompatibleProvider(provider, task, history, mod
 
 async function generateWithFallback(task, history, mode) {
   const attempts = [];
-  if (API_KEY) {
+  if (API_KEY && process.env.GEMINI_PRIMARY === "true") {
     try {
       const genAI = new GoogleGenerativeAI(API_KEY);
       const model = genAI.getGenerativeModel({
@@ -413,6 +413,25 @@ async function generateWithFallback(task, history, mode) {
       return await generateWithOpenAICompatibleProvider(provider, task, cleanHistory(history), mode);
     } catch (error) {
       attempts.push(provider + ": " + String(error && error.message || error).slice(0, 180));
+    }
+  }
+  if (API_KEY && process.env.GEMINI_PRIMARY !== "true") {
+    try {
+      const genAI = new GoogleGenerativeAI(API_KEY);
+      const model = genAI.getGenerativeModel({
+        model: MODEL_NAME,
+        systemInstruction: SYSTEM_INSTRUCTION + (mode === "plan"
+          ? "\\nReturn a practical task plan with: goal, steps, required_permissions, risks, and what requires user_confirmation. Do not say the steps have already been executed."
+          : ""),
+        generationConfig: { temperature: 0.4, maxOutputTokens: 4096 }
+      });
+      const chat = model.startChat({ history: cleanHistory(history) });
+      const result = await chat.sendMessage(task);
+      const answer = result.response.text();
+      if (answer && answer.trim()) return { response: answer.trim(), model: MODEL_NAME, provider: "gemini" };
+      throw new Error("Gemini returned an empty response.");
+    } catch (error) {
+      attempts.push("gemini: " + String(error && error.message || error).slice(0, 180));
     }
   }
   const error = new Error(attempts.length
