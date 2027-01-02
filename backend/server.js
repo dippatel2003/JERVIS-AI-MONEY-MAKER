@@ -130,9 +130,11 @@ app.get("/health", (_req, res) => res.status(200).json({
   success: true,
   status: "ok",
   agentVersion: "1.1.0",
-  aiConfigured: Boolean(API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY || process.env.SAMBANOVA_API_KEY || (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)),
+  aiConfigured: Boolean((API_KEY && (process.env.GEMINI_PRIMARY === "true" || process.env.GEMINI_FALLBACK === "true")) || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.MISTRAL_API_KEY || process.env.SAMBANOVA_API_KEY || (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)),
+  geminiKeyConfigured: Boolean(API_KEY),
+  geminiEnabled: Boolean(API_KEY && (process.env.GEMINI_PRIMARY === "true" || process.env.GEMINI_FALLBACK === "true")),
   configuredAiProviders: [
-    ...(API_KEY ? ["gemini"] : []),
+    ...(API_KEY && (process.env.GEMINI_PRIMARY === "true" || process.env.GEMINI_FALLBACK === "true") ? ["gemini"] : []),
     ...(process.env.GROQ_API_KEY ? ["groq"] : []),
     ...(process.env.OPENROUTER_API_KEY ? ["openrouter"] : []),
     ...(process.env.MISTRAL_API_KEY ? ["mistral"] : []),
@@ -170,7 +172,7 @@ function validateTask(req, res) {
     return null;
   }
   const hasAnyProvider = Boolean(
-    API_KEY ||
+    (API_KEY && (process.env.GEMINI_PRIMARY === "true" || process.env.GEMINI_FALLBACK === "true")) ||
     process.env.GROQ_API_KEY ||
     process.env.OPENROUTER_API_KEY ||
     process.env.MISTRAL_API_KEY ||
