@@ -71,11 +71,11 @@ const voiceRateLimit = createRateLimiter(
 const PORT = Number(process.env.PORT || 10000);
 const API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-const AI_PROVIDER_ORDER = ["groq", "cloudflare", "cohere", "nvidia", "openrouter", "mistral", "sambanova", "cerebras"];
+const AI_PROVIDER_ORDER = ["groq", "cloudflare", "cohere", "nvidia", "openrouter", "mistral", "sambanova", "cerebras", "zai", "deepseek", "deepinfra", "together", "huggingface", "siliconflow"];
+const PAID_AI_PROVIDERS = new Set(["deepseek", "deepinfra", "together", "huggingface", "siliconflow"]);
+function isPaidAiProvidersEnabled(env = process.env) { return env.NEXORA_PAID_AI_PROVIDERS_ENABLED === "true"; }
 function hasNonGeminiProviderConfigured(env = process.env) {
-  return Boolean(env.GROQ_API_KEY || env.OPENROUTER_API_KEY || env.MISTRAL_API_KEY ||
-    env.SAMBANOVA_API_KEY || env.COHERE_API_KEY || env.NVIDIA_API_KEY ||
-    env.CEREBRAS_API_KEY || (env.CLOUDFLARE_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID));
+  return getAiProviderOrder(env).length > 0;
 }
 function isGeminiFallbackEnabled(env = process.env) {
   // Gemini remains the final fallback by default; explicitly set false to disable it.
@@ -86,8 +86,11 @@ function isAiProviderConfigured(provider, env = process.env) {
   const keys = {
     groq: "GROQ_API_KEY", cohere: "COHERE_API_KEY", nvidia: "NVIDIA_API_KEY",
     openrouter: "OPENROUTER_API_KEY", mistral: "MISTRAL_API_KEY",
-    sambanova: "SAMBANOVA_API_KEY", cerebras: "CEREBRAS_API_KEY"
+    sambanova: "SAMBANOVA_API_KEY", cerebras: "CEREBRAS_API_KEY", zai: "ZAI_API_KEY",
+    deepseek: "DEEPSEEK_API_KEY", deepinfra: "DEEPINFRA_API_KEY", together: "TOGETHER_API_KEY",
+    huggingface: "HF_TOKEN", siliconflow: "SILICONFLOW_API_KEY"
   };
+  if (PAID_AI_PROVIDERS.has(provider) && !isPaidAiProvidersEnabled(env)) return false;
   return Boolean(keys[provider] && env[keys[provider]]);
 }
 function getAiProviderOrder(env = process.env) {
@@ -195,11 +198,7 @@ function validateTask(req, res) {
   }
   const hasAnyProvider = Boolean(
     (API_KEY && (process.env.GEMINI_PRIMARY === "true" || isGeminiFallbackEnabled())) ||
-    process.env.GROQ_API_KEY ||
-    process.env.OPENROUTER_API_KEY ||
-    process.env.MISTRAL_API_KEY ||
-    process.env.SAMBANOVA_API_KEY ||
-    (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)
+    getAiProviderOrder().length > 0
   );
   if (!hasAnyProvider) {
     res.status(503).json({
@@ -365,7 +364,13 @@ async function generateWithOpenAICompatibleProvider(provider, task, history, mod
       key: process.env.CEREBRAS_API_KEY,
       url: "https://api.cerebras.ai/v1/chat/completions",
       model: process.env.CEREBRAS_MODEL || "gpt-oss-120b"
-    }
+    },
+    zai: { key: process.env.ZAI_API_KEY, url: "https://api.z.ai/api/paas/v4/chat/completions", model: process.env.ZAI_MODEL || "glm-4.7-flash" },
+    deepseek: { key: process.env.DEEPSEEK_API_KEY, url: "https://api.deepseek.com/chat/completions", model: process.env.DEEPSEEK_MODEL || "deepseek-flash" },
+    deepinfra: { key: process.env.DEEPINFRA_API_KEY, url: "https://api.deepinfra.com/v1/openai/chat/completions", model: process.env.DEEPINFRA_MODEL || "deepseek-ai/DeepSeek-V4-Flash-0731" },
+    together: { key: process.env.TOGETHER_API_KEY, url: "https://api.together.xyz/v1/chat/completions", model: process.env.TOGETHER_MODEL || "openai/gpt-oss-120b" },
+    huggingface: { key: process.env.HF_TOKEN, url: "https://router.huggingface.co/v1/chat/completions", model: process.env.HF_MODEL || "meta-llama/Llama-3.3-70B-Instruct" },
+    siliconflow: { key: process.env.SILICONFLOW_API_KEY, url: "https://api.siliconflow.com/v1/chat/completions", model: process.env.SILICONFLOW_MODEL || "deepseek-ai/DeepSeek-V3" }
   };
   const config = providers[provider];
   if (!config || !config.key || !config.url) throw new Error("Provider is not configured.");
@@ -427,7 +432,7 @@ async function generateWithFallback(task, history, mode) {
       attempts.push("gemini: " + String(error && error.message || error).slice(0, 180));
     }
   }
-  for (const provider of AI_PROVIDER_ORDER) {
+  for (const provider of getAiProviderOrder()) {
     if (!isAiProviderConfigured(provider)) continue;
     try {
       return await generateWithOpenAICompatibleProvider(provider, task, cleanHistory(history), mode);
@@ -1199,7 +1204,13 @@ function getOpenAIProviderConfig(provider) {
     openrouter: { key: process.env.OPENROUTER_API_KEY, url: "https://openrouter.ai/api/v1/chat/completions", model: process.env.OPENROUTER_MODEL || "openrouter/free" },
     mistral: { key: process.env.MISTRAL_API_KEY, url: "https://api.mistral.ai/v1/chat/completions", model: process.env.MISTRAL_MODEL || "mistral-small-latest" },
     sambanova: { key: process.env.SAMBANOVA_API_KEY, url: "https://api.sambanova.ai/v1/chat/completions", model: process.env.SAMBANOVA_MODEL || "Meta-Llama-3.3-70B-Instruct" },
-    cloudflare: { key: process.env.CLOUDFLARE_API_TOKEN, url: process.env.CLOUDFLARE_ACCOUNT_ID ? "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + "/ai/v1/chat/completions" : "", model: process.env.CLOUDFLARE_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast" }
+    cloudflare: { key: process.env.CLOUDFLARE_API_TOKEN, url: process.env.CLOUDFLARE_ACCOUNT_ID ? "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + "/ai/v1/chat/completions" : "", model: process.env.CLOUDFLARE_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
+    zai: { key: process.env.ZAI_API_KEY, url: "https://api.z.ai/api/paas/v4/chat/completions", model: process.env.ZAI_MODEL || "glm-4.7-flash" },
+    deepseek: { key: process.env.DEEPSEEK_API_KEY, url: "https://api.deepseek.com/chat/completions", model: process.env.DEEPSEEK_MODEL || "deepseek-flash" },
+    deepinfra: { key: process.env.DEEPINFRA_API_KEY, url: "https://api.deepinfra.com/v1/openai/chat/completions", model: process.env.DEEPINFRA_MODEL || "deepseek-ai/DeepSeek-V4-Flash-0731" },
+    together: { key: process.env.TOGETHER_API_KEY, url: "https://api.together.xyz/v1/chat/completions", model: process.env.TOGETHER_MODEL || "openai/gpt-oss-120b" },
+    huggingface: { key: process.env.HF_TOKEN, url: "https://router.huggingface.co/v1/chat/completions", model: process.env.HF_MODEL || "meta-llama/Llama-3.3-70B-Instruct" },
+    siliconflow: { key: process.env.SILICONFLOW_API_KEY, url: "https://api.siliconflow.com/v1/chat/completions", model: process.env.SILICONFLOW_MODEL || "deepseek-ai/DeepSeek-V3" }
   };
   return configs[provider];
 }
@@ -1320,7 +1331,7 @@ async function runOpenAICompatibleAgent(provider, task, history, researchContext
 
 async function runAgentWithProviderFallback(task, history, researchContext, researchError) {
   const errors = [];
-  for (const provider of ["groq", "openrouter", "cloudflare", "nvidia", "cohere", "mistral", "sambanova"]) {
+  for (const provider of getAiProviderOrder()) {
     const config = getOpenAIProviderConfig(provider);
     if (!config || !config.key || !config.url) continue;
     try {
@@ -1581,4 +1592,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, getBrowserApprovalRequirement, isSuccessfulAgentToolResult, isResearchProviderUnavailable, isTinyFishSpendingEnabled, getAiProviderOrder, getConfiguredAiProviders, isGeminiFallbackEnabled };
+module.exports = { app, AGENT_TOOLS, createRateLimiter, validateAudioPayload, transcribeAudio, calculateExpression, evaluateTaskPolicy, evaluateEarningOpportunity, needsWebResearch, groundedWebResearch, normalizeResearchSources, generateContentWithRetry, runAgentTool, runTinyFishAutomation, isBlockedBrowserHost, isBlockedBrowserTarget, getBrowserApprovalRequirement, isSuccessfulAgentToolResult, isResearchProviderUnavailable, isTinyFishSpendingEnabled, getAiProviderOrder, getConfiguredAiProviders, isGeminiFallbackEnabled, isPaidAiProvidersEnabled };
