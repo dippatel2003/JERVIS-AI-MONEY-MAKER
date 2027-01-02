@@ -44,14 +44,15 @@ Free-first AI provider keys (keep every key server-side; never put them in the A
 - `GROQ_API_KEY` — Groq; default model `openai/gpt-oss-120b`.
 - `OPENROUTER_API_KEY` — OpenRouter; default model `openrouter/free` (free-model router only).
 - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` — Cloudflare Workers AI; usage is subject to the account's free Neurons allowance and model eligibility.
-- `NVIDIA_API_KEY` — NVIDIA NIM API; model access and free prototyping limits are controlled by NVIDIA and may vary.
-- `COHERE_API_KEY` — Cohere trial API; free trial is limited and not permitted for production/commercial use. Default model `command-r7b-12-2024`.
 - `MISTRAL_API_KEY` — Mistral API; plan and model limits depend on the account.
 - `SAMBANOVA_API_KEY` — SambaNova Cloud; plan and model limits depend on the account.
-- `GEMINI_API_KEY` — optional last-resort provider; keep it server-side.
+- `GEMINI_API_KEY` — optional; Gemini is disabled as a provider by default unless `GEMINI_PRIMARY=true` or `GEMINI_FALLBACK=true` is set.
 - `GEMINI_MODEL` — optional; defaults to `gemini-3.5-flash-lite`.
-- `GEMINI_PRIMARY=true` — optional override to try Gemini before other providers (default is non-Gemini first).
-- `GEMINI_WEB_RESEARCH_ENABLED=true` — optional; explicitly enables Gemini Google Search grounding (off by default).
+- `GEMINI_PRIMARY=true` — explicitly makes Gemini the first provider.
+- `GEMINI_FALLBACK=true` — explicitly permits Gemini only after all configured non-Gemini providers fail.
+- `GEMINI_WEB_RESEARCH_ENABLED=true` — separately opts in to Gemini Google Search grounding; off by default.
+
+Cohere trial keys and NVIDIA Developer NIM free endpoints are useful for evaluation/prototyping, but their free access is not treated as a production entitlement here, so NEXORA does not automatically route production tasks to them. Check each provider's current terms and account limits before use.
 - `TINYFISH_API_KEY` — required for TinyFish browser automation, including public-page research and user-authorized routine website workflows; keep it server-side.
 - `DATABASE_URL`, `NEXORA_TASK_API_KEY` (preferred; `TASK_API_KEY` is also supported), and `TASK_WORKER_ENABLED=true` — required to enable the authenticated persistent task queue and its in-process worker.
 
