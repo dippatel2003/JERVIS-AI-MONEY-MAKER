@@ -46,10 +46,10 @@ Free-first AI provider keys (keep every key server-side; never put them in the A
 - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` — Cloudflare Workers AI; usage is subject to the account's free Neurons allowance and model eligibility.
 - `MISTRAL_API_KEY` — Mistral API; plan and model limits depend on the account.
 - `SAMBANOVA_API_KEY` — SambaNova Cloud; plan and model limits depend on the account.
-- `GEMINI_API_KEY` — optional; Gemini is disabled as a provider by default unless `GEMINI_PRIMARY=true` or `GEMINI_FALLBACK=true` is set.
+- `GEMINI_API_KEY` — optional bootstrap fallback: used only while no non-Gemini provider key is configured, unless `GEMINI_PRIMARY=true` or `GEMINI_FALLBACK=true` explicitly overrides the routing.
 - `GEMINI_MODEL` — optional; defaults to `gemini-3.5-flash-lite`.
 - `GEMINI_PRIMARY=true` — explicitly makes Gemini the first provider.
-- `GEMINI_FALLBACK=true` — explicitly permits Gemini only after all configured non-Gemini providers fail.
+- `GEMINI_FALLBACK=true` — explicitly permits Gemini after non-Gemini providers fail, even when those provider keys are configured.
 - `GEMINI_WEB_RESEARCH_ENABLED=true` — separately opts in to Gemini Google Search grounding; off by default.
 
 Cohere trial keys and NVIDIA Developer NIM free endpoints are useful for evaluation/prototyping, but their free access is not treated as a production entitlement here, so NEXORA does not automatically route production tasks to them. Check each provider's current terms and account limits before use.
