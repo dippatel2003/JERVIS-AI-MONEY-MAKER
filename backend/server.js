@@ -282,47 +282,135 @@ async function groundedWebResearch(task) {
   return { answer, sources, searchQueries, grounded: true };
 }
 
+async function generateWithOpenAICompatibleProvider(provider, task, history, mode) {
+  const providers = {
+    groq: {
+      key: process.env.GROQ_API_KEY,
+      url: "https://api.groq.com/openai/v1/chat/completions",
+      model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile"
+    },
+    openrouter: {
+      key: process.env.OPENROUTER_API_KEY,
+      url: "https://openrouter.ai/api/v1/chat/completions",
+      model: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free"
+    },
+    mistral: {
+      key: process.env.MISTRAL_API_KEY,
+      url: "https://api.mistral.ai/v1/chat/completions",
+      model: process.env.MISTRAL_MODEL || "mistral-small-latest"
+    },
+    sambanova: {
+      key: process.env.SAMBANOVA_API_KEY,
+      url: "https://api.sambanova.ai/v1/chat/completions",
+      model: process.env.SAMBANOVA_MODEL || "Meta-Llama-3.3-70B-Instruct"
+    },
+    cloudflare: {
+      key: process.env.CLOUDFLARE_API_TOKEN,
+      url: process.env.CLOUDFLARE_ACCOUNT_ID
+        ? "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + "/ai/v1/chat/completions"
+        : "",
+      model: process.env.CLOUDFLARE_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    }
+  };
+  const config = providers[provider];
+  if (!config || !config.key || !config.url) throw new Error("Provider is not configured.");
+  const messages = [
+    { role: "system", content: SYSTEM_INSTRUCTION + (mode === "plan"
+      ? "\nReturn a practical task plan with: goal, steps, required_permissions, risks, and what requires user_confirmation. Do not say the steps have already been executed."
+      : "") },
+    ...history.map(item => ({ role: item.role === "model" ? "assistant" : "user", content: item.text })),
+    { role: "user", content: task }
+  ];
+  const response = await fetch(config.url, {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + config.key,
+      "Content-Type": "application/json",
+      ...(provider === "openrouter" ? { "HTTP-Referer": "https://jervis-ai-money-maker-1.onrender.com", "X-Title": "NEXORA AI" } : {})
+    },
+    body: JSON.stringify({
+      model: config.model,
+      messages,
+      temperature: 0.35,
+      max_tokens: 4096
+    }),
+    signal: AbortSignal.timeout(45000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = String(payload && payload.error && (payload.error.message || payload.error) || "Provider request failed").slice(0, 240);
+    const error = new Error(provider + " returned HTTP " + response.status + ": " + detail);
+    error.status = response.status;
+    throw error;
+  }
+  const answer = payload && payload.choices && payload.choices[0] &&
+    payload.choices[0].message && payload.choices[0].message.content;
+  if (typeof answer !== "string" || !answer.trim()) throw new Error(provider + " returned an empty response.");
+  return { response: answer.trim(), model: config.model, provider };
+}
+
+async function generateWithFallback(task, history, mode) {
+  const attempts = [];
+  if (API_KEY) {
+    try {
+      const genAI = new GoogleGenerativeAI(API_KEY);
+      const model = genAI.getGenerativeModel({
+        model: MODEL_NAME,
+        systemInstruction: SYSTEM_INSTRUCTION + (mode === "plan"
+          ? "\nReturn a practical task plan with: goal, steps, required_permissions, risks, and what requires user_confirmation. Do not say the steps have already been executed."
+          : ""),
+        generationConfig: { temperature: 0.4, maxOutputTokens: 4096 }
+      });
+      const chat = model.startChat({ history: cleanHistory(history) });
+      const result = await chat.sendMessage(task);
+      const answer = result.response.text();
+      if (answer && answer.trim()) return { response: answer.trim(), model: MODEL_NAME, provider: "gemini" };
+      throw new Error("Gemini returned an empty response.");
+    } catch (error) {
+      attempts.push("gemini: " + String(error && error.message || error).slice(0, 180));
+    }
+  }
+  for (const provider of ["groq", "openrouter", "mistral", "sambanova", "cloudflare"]) {
+    const configured = provider === "groq" ? process.env.GROQ_API_KEY
+      : provider === "openrouter" ? process.env.OPENROUTER_API_KEY
+      : provider === "mistral" ? process.env.MISTRAL_API_KEY
+      : provider === "sambanova" ? process.env.SAMBANOVA_API_KEY
+      : process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID;
+    if (!configured) continue;
+    try {
+      return await generateWithOpenAICompatibleProvider(provider, task, cleanHistory(history), mode);
+    } catch (error) {
+      attempts.push(provider + ": " + String(error && error.message || error).slice(0, 180));
+    }
+  }
+  const error = new Error(attempts.length
+    ? "All configured AI providers failed: " + attempts.join(" | ")
+    : "No AI provider is configured. Add a provider API key in Render environment variables.");
+  error.providerAttempts = attempts;
+  throw error;
+}
+
 async function generate(req, res, mode) {
   const task = validateTask(req, res);
   if (!task) return;
-
   try {
-    const genAI = new GoogleGenerativeAI(API_KEY);
-    const extraInstruction = mode === "plan"
-      ? "\nReturn a practical task plan with: goal, steps, required_permissions, risks, and what requires user_confirmation. Do not say the steps have already been executed."
-      : "";
-    const model = genAI.getGenerativeModel({
-      model: MODEL_NAME,
-      systemInstruction: SYSTEM_INSTRUCTION + extraInstruction,
-      generationConfig: { temperature: 0.4, maxOutputTokens: 4096 }
-    });
-    const chat = model.startChat({ history: cleanHistory(req.body.history) });
-    const result = await chat.sendMessage(task);
-    const response = result.response.text();
-
-    if (!response || !response.trim()) {
-      return res.status(502).json({ success: false, error: "AI returned an empty response. Please retry." });
-    }
+    const output = await generateWithFallback(task, req.body.history, mode);
     return res.status(200).json({
       success: true,
-      response,
-      model: MODEL_NAME,
+      response: output.response,
+      model: output.model,
+      provider: output.provider,
       mode,
       executed: false
     });
   } catch (error) {
-    console.error("Gemini request failed:", error && error.message ? error.message : error);
-    const message = error && error.message ? error.message : "";
-    const invalidKey = /API_KEY_INVALID|invalid api key|permission denied|API key not valid/i.test(message);
-    const quotaExhausted = /quota exceeded|requests per day|generate_content_free_tier_requests/i.test(message);
-    const status = invalidKey ? 401 : quotaExhausted ? 429 : 502;
-    return res.status(status).json({
+    console.error("NEXORA AI provider chain failed:", String(error && error.message || error).slice(0, 600));
+    const attempts = Array.isArray(error.providerAttempts) ? error.providerAttempts : [];
+    const quotaExhausted = /quota|rate.?limit|429/i.test(String(error && error.message || ""));
+    return res.status(quotaExhausted ? 429 : 503).json({
       success: false,
-      error: invalidKey
-        ? "Gemini API key is invalid or does not have access. Check GEMINI_API_KEY in Render."
-        : quotaExhausted
-          ? "The Gemini daily request quota is exhausted. Wait for the provider quota to reset or configure another AI provider."
-          : "AI request failed. Check the Gemini API key, model availability, quota, and Render logs."
+      error: "No configured AI provider could complete this request. Check provider keys, model names, quota, and Render logs.",
+      providerAttempts: attempts
     });
   }
 }
