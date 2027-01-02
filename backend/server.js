@@ -78,8 +78,8 @@ function hasNonGeminiProviderConfigured(env = process.env) {
     env.CEREBRAS_API_KEY || (env.CLOUDFLARE_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID));
 }
 function isGeminiFallbackEnabled(env = process.env) {
-  // Gemini is bootstrap/final fallback only; it is not preferred once another provider is configured.
-  return env.GEMINI_FALLBACK === "true" || !hasNonGeminiProviderConfigured(env);
+  // Gemini remains the final fallback by default; explicitly set false to disable it.
+  return env.GEMINI_FALLBACK !== "false";
 }
 function isAiProviderConfigured(provider, env = process.env) {
   if (provider === "cloudflare") return Boolean(env.CLOUDFLARE_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID);
@@ -94,10 +94,10 @@ function getAiProviderOrder(env = process.env) {
   return AI_PROVIDER_ORDER.filter(provider => isAiProviderConfigured(provider, env));
 }
 function getConfiguredAiProviders(env = process.env) {
-  const providers = [];
-  if ((env.GEMINI_API_KEY || env.GOOGLE_API_KEY) &&
-      (env.GEMINI_PRIMARY === "true" || isGeminiFallbackEnabled(env))) providers.push("gemini");
-  return providers.concat(getAiProviderOrder(env));
+  const providers = getAiProviderOrder(env);
+  const geminiAvailable = Boolean((env.GEMINI_API_KEY || env.GOOGLE_API_KEY) && isGeminiFallbackEnabled(env));
+  if (!geminiAvailable) return providers;
+  return env.GEMINI_PRIMARY === "true" ? ["gemini", ...providers] : [...providers, "gemini"];
 }
 const TINYFISH_API_KEY = process.env.TINYFISH_API_KEY || "";
 // TinyFish is metered. Keep paid browser execution disabled unless the user has
@@ -406,7 +406,9 @@ async function generateWithOpenAICompatibleProvider(provider, task, history, mod
 
 async function generateWithFallback(task, history, mode) {
   const attempts = [];
+  let geminiAttempted = false;
   if (API_KEY && process.env.GEMINI_PRIMARY === "true") {
+    geminiAttempted = true;
     try {
       const genAI = new GoogleGenerativeAI(API_KEY);
       const model = genAI.getGenerativeModel({
@@ -433,7 +435,7 @@ async function generateWithFallback(task, history, mode) {
       attempts.push(provider + ": " + String(error && error.message || error).slice(0, 180));
     }
   }
-  if (API_KEY && isGeminiFallbackEnabled()) {
+  if (API_KEY && isGeminiFallbackEnabled() && !geminiAttempted) {
     try {
       const genAI = new GoogleGenerativeAI(API_KEY);
       const model = genAI.getGenerativeModel({
