@@ -405,7 +405,7 @@ async function generateWithFallback(task, history, mode) {
       const model = genAI.getGenerativeModel({
         model: MODEL_NAME,
         systemInstruction: SYSTEM_INSTRUCTION + (mode === "plan"
-          ? "\\nReturn a practical task plan with: goal, steps, required_permissions, risks, and what requires user_confirmation. Do not say the steps have already been executed."
+          ? "\nReturn a practical task plan with: goal, steps, required_permissions, risks, and what requires user_confirmation. Do not say the steps have already been executed."
           : ""),
         generationConfig: { temperature: 0.4, maxOutputTokens: 4096 }
       });
