@@ -1386,7 +1386,7 @@ app.post("/agent/run", agentRunRateLimit, requireTaskApiKey, async (req, res) =>
   if (!task) return;
   let research = null;
   let researchError = null;
-  if (needsWebResearch(task) && API_KEY && process.env.GEMINI_WEB_RESEARCH_ENABLED === "true") {
+  if (needsWebResearch(task) && API_KEY && process.env.GEMINI_WEB_RESEARCH_ENABLED !== "false") {
     try {
       research = await groundedWebResearch(task);
     } catch (error) {
