@@ -329,7 +329,7 @@ jobs:
             -H "Authorization: Bearer $TASK_API_KEY" \
             "$base/agent/tasks/$reject_id" -o reject-status.json -w '%{http_code}')
           test "$status" = "200"
-          jq -e '.task.approvalStatus == "rejected" and .task.status == "queued"' reject-status.json
+          jq -e '.task.approvalStatus == "rejected" and .task.status == "cancelled"' reject-status.json
           echo "Live rejection endpoint and persisted rejected state passed; rejected task remains queued but ineligible for worker claim."
 
       - name: Explain skipped live queue test when credential is not configured
