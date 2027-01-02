@@ -1345,7 +1345,7 @@ async function runAgentWithProviderFallback(task, history, researchContext, rese
   }
   const error = new Error(errors.length
     ? "All configured fallback agent providers failed: " + errors.join(" | ")
-    : "No non-Gemini agent provider is configured. Add GROQ_API_KEY, OPENROUTER_API_KEY, MISTRAL_API_KEY, SAMBANOVA_API_KEY, COHERE_API_KEY, NVIDIA_API_KEY, or Cloudflare credentials in Render.");
+    : "No non-Gemini agent provider is configured. Add an authorized provider key in Render (Groq, Cloudflare, Cohere, NVIDIA, OpenRouter, Mistral, SambaNova, Cerebras, Z.AI, JioCloud, or another enabled provider). Paid providers remain disabled unless NEXORA_PAID_AI_PROVIDERS_ENABLED=true.");
   error.providerAttempts = errors;
   throw error;
 }
